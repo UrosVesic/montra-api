@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: montra-api
+  main:
+    banner-mode: off
+  # Loads every parameter under the prefix as a property:
+  # /montra/api/db-password -> ${db-password}, /montra/api/typesafe-api-key -> ${typesafe-api-key}
+  # (overridden only by the native build's AOT step, which has no AWS access; see pom.xml)
+  config:
+    import: "${montra.config-import:aws-parameterstore:/montra/api/}"
+  datasource:
+    # Supabase transaction pooler: prepared statements aren't supported -> prepareThreshold=0
+    url: jdbc:postgresql://${DB_HOST:aws-0-eu-west-1.pooler.supabase.com}:${DB_PORT:6543}/${DB_NAME:postgres}?sslmode=require&prepareThreshold=0
+    username: ${DB_USER:postgres.tzphjrfypqwwbaktfdho}
+    password: ${db-password}
+    hikari:
+      # one Lambda instance handles one request at a time
+      maximum-pool-size: 1
+      minimum-idle: 0
+      idle-timeout: 60000
+      max-lifetime: 300000
+  ai:
+    typesafe:
+      api-key: ${typesafe-api-key}
+      timeout: 5s
+      retry:
+        max-retries: 1
+        # user-facing: on failure the receipt is saved uncategorized
+        total-timeout: 8s
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    error:
+      include-message: never
+
+montra:
+  attachments:
+    bucket: ${MONTRA_ATTACHMENTS_BUCKET:montra-receipts-288761758415}

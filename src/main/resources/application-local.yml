@@ -1,0 +1,12 @@
+# Local development: Tomcat on :8080 instead of the Lambda serverless container, user from the
+# X-User-Id header. Config still comes from Parameter Store (/montra/api/) with your local AWS
+# credentials; override with env vars if needed (e.g. DB_PASSWORD -> db-password isn't mapped,
+# so pass -Ddb-password=... to use a different value).
+spring:
+  autoconfigure:
+    exclude: org.springframework.cloud.function.serverless.web.ServerlessAutoConfiguration
+server:
+  port: 8080
+montra:
+  security:
+    local-user-header: true
