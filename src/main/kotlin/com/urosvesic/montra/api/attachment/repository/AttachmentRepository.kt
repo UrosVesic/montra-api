@@ -13,20 +13,22 @@ import java.util.UUID
 class AttachmentRepository(
     private val jdbc: JdbcClient,
 ) {
-    /** Records a confirmed photo. Confirming the same key twice is a no-op. */
-    fun insertPhotoIfAbsent(
+    /**
+     * Records a photo as PENDING when its presigned PUT is issued. The receipt processor flips it
+     * to ATTACHED when the S3 ObjectCreated event arrives, so it stays invisible until the file exists.
+     */
+    fun insertPendingPhoto(
         receiptId: UUID,
         userId: String,
         bucket: String,
         s3Key: String,
-        contentType: String?,
-        sizeBytes: Long,
+        contentType: String,
     ) {
         jdbc
             .sql(
                 """
-                insert into montra.receipt_attachments (receipt_id, user_id, bucket, s3_key, content_type, size_bytes, kind, status)
-                values (:receiptId, :userId, :bucket, :s3Key, :contentType, :sizeBytes, 'PHOTO', 'ATTACHED')
+                insert into montra.receipt_attachments (receipt_id, user_id, bucket, s3_key, content_type, kind, status)
+                values (:receiptId, :userId, :bucket, :s3Key, :contentType, 'PHOTO', 'PENDING')
                 on conflict (s3_key) do nothing
                 """.trimIndent(),
             ).param("receiptId", receiptId)
@@ -34,7 +36,6 @@ class AttachmentRepository(
             .param("bucket", bucket)
             .param("s3Key", s3Key)
             .param("contentType", contentType)
-            .param("sizeBytes", sizeBytes)
             .update()
     }
 
@@ -47,7 +48,7 @@ class AttachmentRepository(
             .sql(
                 """
                 select bucket, s3_key, content_type from montra.receipt_attachments
-                where receipt_id = :receiptId and user_id = :userId
+                where receipt_id = :receiptId and user_id = :userId and status <> 'PENDING'
                 order by created_at desc
                 limit 1
                 """.trimIndent(),

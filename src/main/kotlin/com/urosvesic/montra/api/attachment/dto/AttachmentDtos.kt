@@ -7,15 +7,10 @@ data class CreateAttachmentRequest(
     @field:NotBlank val contentType: String,
 )
 
-/** PUT the file to uploadUrl with the same Content-Type, then confirm with key. */
+/** PUT the file to uploadUrl with the same Content-Type; the photo shows up once S3 reports it. */
 data class AttachmentUploadResponse(
     val uploadUrl: String,
-    val key: String,
     val expiresAt: Instant,
-)
-
-data class ConfirmAttachmentRequest(
-    @field:NotBlank val key: String,
 )
 
 /** contentType may be null for scans (S3 events don't carry it); treat as an image. */

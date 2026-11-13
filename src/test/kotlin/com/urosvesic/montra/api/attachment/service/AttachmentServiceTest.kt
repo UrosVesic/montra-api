@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import software.amazon.awssdk.services.s3.model.HeadObjectResponse
 import java.net.URI
 import java.util.UUID
 
@@ -49,6 +48,7 @@ class AttachmentServiceTest {
     fun `upload key is scoped to the user and receipt`() {
         val key = slot<String>()
         every { s3.presignPut(capture(key), "image/jpeg") } returns URI("https://s3/put").toURL()
+        every { repository.insertPendingPhoto(receiptId, "u", "b", any(), "image/jpeg") } just runs
 
         service.createUpload(receiptId, "image/jpeg")
 
@@ -61,40 +61,14 @@ class AttachmentServiceTest {
     }
 
     @Test
-    fun `key of another receipt cannot be confirmed`() {
-        assertThrows<IllegalArgumentException> {
-            service.confirm(receiptId, "attachments/other-user/$receiptId/x.jpg")
-        }
-    }
+    fun `upload is recorded as a pending photo under the same key`() {
+        val key = slot<String>()
+        every { s3.presignPut(capture(key), "image/png") } returns URI("https://s3/put").toURL()
+        every { repository.insertPendingPhoto(receiptId, "u", "b", any(), "image/png") } just runs
 
-    @Test
-    fun `confirm without an uploaded file is not found`() {
-        every { s3.head(any()) } returns null
+        service.createUpload(receiptId, "image/png")
 
-        assertThrows<NotFoundException> { service.confirm(receiptId, "${prefix}x.jpg") }
-    }
-
-    @Test
-    fun `too large file is rejected and confirmed file is saved`() {
-        every { s3.head("${prefix}big.jpg") } returns
-            HeadObjectResponse
-                .builder()
-                .contentLength(20L * 1024 * 1024)
-                .contentType("image/jpeg")
-                .build()
-        assertThrows<IllegalArgumentException> { service.confirm(receiptId, "${prefix}big.jpg") }
-
-        every { s3.head("${prefix}ok.jpg") } returns
-            HeadObjectResponse
-                .builder()
-                .contentLength(1000)
-                .contentType("image/jpeg")
-                .build()
-        every { repository.insertPhotoIfAbsent(receiptId, "u", "b", "${prefix}ok.jpg", "image/jpeg", 1000) } just runs
-
-        service.confirm(receiptId, "${prefix}ok.jpg")
-
-        verify { repository.insertPhotoIfAbsent(receiptId, "u", "b", "${prefix}ok.jpg", "image/jpeg", 1000) }
+        verify { repository.insertPendingPhoto(receiptId, "u", "b", key.captured, "image/png") }
     }
 
     @Test

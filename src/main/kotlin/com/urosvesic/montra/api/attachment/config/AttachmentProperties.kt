@@ -3,7 +3,7 @@ package com.urosvesic.montra.api.attachment.config
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
-/** Attachments live in the receipts bucket under attachments/ (no S3 event for that prefix). */
+/** Attachments live in the receipts bucket under attachments/ (S3 events for it go to the receipt processor, which marks photos ATTACHED). */
 @ConfigurationProperties("montra.attachments")
 data class AttachmentProperties(
     val bucket: String,

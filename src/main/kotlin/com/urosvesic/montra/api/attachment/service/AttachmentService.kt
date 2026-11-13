@@ -13,8 +13,9 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Two-step photo attachment for a saved receipt: presigned PUT, then confirm. The key is
- * generated here and encodes user + receipt, so a client can only attach to its own receipts.
+ * Photo attachment for a saved receipt: a presigned PUT plus a PENDING row. The S3 event handled by
+ * the receipt processor marks it ATTACHED. The key is generated here and encodes user + receipt,
+ * so a client can only attach to its own receipts.
  */
 @Service
 class AttachmentService(
@@ -34,22 +35,9 @@ class AttachmentService(
         val userId = currentUserId()
         receipts.requireOwned(receiptId)
         val key = "${prefix(userId, receiptId)}${UUID.randomUUID()}.$extension"
+        attachments.insertPendingPhoto(receiptId, userId, properties.bucket, key, contentType.lowercase())
         val url = s3.presignPut(key, contentType.lowercase())
-        return AttachmentUploadResponse(url.toString(), key, expiry())
-    }
-
-    fun confirm(
-        receiptId: UUID,
-        key: String,
-    ) {
-        val userId = currentUserId()
-        receipts.requireOwned(receiptId)
-        require(key.startsWith(prefix(userId, receiptId)) && !key.contains("..")) { "Key does not belong to this receipt" }
-        val head = s3.head(key) ?: throw NotFoundException("Attachment was not uploaded")
-        require(head.contentLength() <= properties.maxSizeBytes) {
-            "Attachment is larger than ${properties.maxSizeBytes / (1024 * 1024)} MB"
-        }
-        attachments.insertPhotoIfAbsent(receiptId, userId, properties.bucket, key, head.contentType(), head.contentLength())
+        return AttachmentUploadResponse(url.toString(), expiry())
     }
 
     /** Presigned URL of the receipt's newest file: an attached photo, else the original scan. */
