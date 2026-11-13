@@ -23,6 +23,7 @@ import com.urosvesic.montra.api.receipt.repository.model.ReceiptUpsertResult
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
 import com.urosvesic.montra.api.security.currentUserId
 import com.urosvesic.montra.api.suf.client.SufClient
+import com.urosvesic.montra.api.suf.client.model.SufVerificationUrl
 import com.urosvesic.montra.api.web.NotFoundException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -31,7 +32,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
-import java.net.URI
 import java.util.UUID
 
 @Service
@@ -50,16 +50,16 @@ class ReceiptService(
      * saved uncategorized rather than failing the user's request.
      */
     fun createFromQr(request: ImportReceiptRequest): CreateReceiptResponse {
-        requireSufUrl(request.verificationUrl)
-        val (token, invoiceNumber) = sufClient.getTokenAndInvoiceNumber(request.verificationUrl)
+        val verificationUrl = SufVerificationUrl.of(request.verificationUrl)
+        val (token, invoiceNumber) = sufClient.getTokenAndInvoiceNumber(verificationUrl)
         val (sufDetails, sufItems) =
             runBlocking(Dispatchers.IO) {
-                val sufDetailsDeferred = async { sufClient.getReceiptDetails(request.verificationUrl) }
+                val sufDetailsDeferred = async { sufClient.getReceiptDetails(verificationUrl) }
                 val sufItemsDeferred = async { sufClient.getReceiptItems(invoiceNumber, token) }
 
                 sufDetailsDeferred.await() to sufItemsDeferred.await()
             }
-        val receipt = sufDetails.toFiscalReceipt(request.verificationUrl, sufItems)
+        val receipt = sufDetails.toFiscalReceipt(verificationUrl.uri.toString(), sufItems)
 
         val status = validation.validate(receipt)
         val category = categorizeOrNull(receipt)
@@ -175,15 +175,4 @@ class ReceiptService(
             log.warn("Categorization failed, saving uncategorized merchant={}", receipt.header.businessName, e)
             null
         }
-
-    private fun requireSufUrl(url: String?) {
-        val uri = url?.let { runCatching { URI(it) }.getOrNull() }
-        require(uri != null && uri.scheme == "https" && uri.host == SUF_HOST) {
-            "verificationUrl must be an https://$SUF_HOST link"
-        }
-    }
-
-    private companion object {
-        const val SUF_HOST = "suf.purs.gov.rs"
-    }
 }

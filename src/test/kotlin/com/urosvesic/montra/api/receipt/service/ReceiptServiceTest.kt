@@ -16,6 +16,7 @@ import com.urosvesic.montra.api.suf.client.SufClient
 import com.urosvesic.montra.api.suf.client.model.SufInvoiceRequest
 import com.urosvesic.montra.api.suf.client.model.SufInvoiceResult
 import com.urosvesic.montra.api.suf.client.model.SufReceiptDTO
+import com.urosvesic.montra.api.suf.client.model.SufVerificationUrl
 import com.urosvesic.montra.api.web.NotFoundException
 import io.mockk.every
 import io.mockk.just
@@ -124,8 +125,8 @@ class ReceiptServiceTest {
     @Test
     fun `already saved invoice is returned without inserting again`() {
         val existing = UUID.randomUUID()
-        every { sufClient.getReceiptDetails(url) } returns sufReceipt
-        every { sufClient.getTokenAndInvoiceNumber(url) } returns ("token" to "INV-1")
+        every { sufClient.getReceiptDetails(SufVerificationUrl.of(url)) } returns sufReceipt
+        every { sufClient.getTokenAndInvoiceNumber(SufVerificationUrl.of(url)) } returns ("token" to "INV-1")
         every { sufClient.getReceiptItems("INV-1", "token") } returns emptyList()
         every { categorization.categorize(any()) } throws IllegalStateException("jev down")
         every { repository.findIdByInvoiceNumber("u", "INV-1") } returns
@@ -141,8 +142,8 @@ class ReceiptServiceTest {
     @Test
     fun `jev failure saves the receipt uncategorized`() {
         val newId = UUID.randomUUID()
-        every { sufClient.getReceiptDetails(url) } returns sufReceipt
-        every { sufClient.getTokenAndInvoiceNumber(url) } returns ("token" to "INV-1")
+        every { sufClient.getReceiptDetails(SufVerificationUrl.of(url)) } returns sufReceipt
+        every { sufClient.getTokenAndInvoiceNumber(SufVerificationUrl.of(url)) } returns ("token" to "INV-1")
         every { sufClient.getReceiptItems("INV-1", "token") } returns emptyList()
         every { repository.findIdByInvoiceNumber("u", "INV-1") } returns Optional.empty()
         every { categorization.categorize(any()) } throws IllegalStateException("jev down")

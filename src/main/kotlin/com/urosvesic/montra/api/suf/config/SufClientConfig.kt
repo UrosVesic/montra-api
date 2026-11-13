@@ -30,6 +30,9 @@ class SufClientConfig(
             HttpClient
                 .newBuilder()
                 .connectTimeout(properties.connectTimeout)
+                // must stay NEVER: SufVerificationUrl only allow-lists the first hop, a followed
+                // redirect could lead anywhere
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build()
         val requestFactory =
             JdkClientHttpRequestFactory(httpClient).apply {

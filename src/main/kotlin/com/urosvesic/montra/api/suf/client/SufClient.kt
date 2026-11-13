@@ -3,7 +3,9 @@ package com.urosvesic.montra.api.suf.client
 import com.urosvesic.montra.api.suf.client.model.SufItem
 import com.urosvesic.montra.api.suf.client.model.SufReceiptDTO
 import com.urosvesic.montra.api.suf.client.model.SufSpecificationsDTO
+import com.urosvesic.montra.api.suf.client.model.SufVerificationUrl
 import com.urosvesic.montra.api.suf.config.SufClientConfig
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
@@ -13,25 +15,26 @@ import org.springframework.web.client.body
 import java.net.URI
 
 @Component
+@RegisterReflectionForBinding(SufReceiptDTO::class, SufSpecificationsDTO::class)
 class SufClient(
     @Qualifier(SufClientConfig.SUF_REST_CLIENT_BEAN_NAME)
     private val restClient: RestClient,
 ) {
     companion object {
-        private val SPECIFICATIONS_URI = URI.create("https://suf.purs.gov.rs/specifications")
+        private val SPECIFICATIONS_URI = URI.create("https://${SufVerificationUrl.HOST}/specifications")
         private val TOKEN_REGEX = Regex("""viewModel\.Token\('([^']*)'\)""")
         private val INVOICE_NUMBER_REGEX = Regex("""viewModel\.InvoiceNumber\('([^']*)'\)""")
     }
 
-    fun getReceiptDetails(verificationUrl: String) =
+    fun getReceiptDetails(verificationUrl: SufVerificationUrl) =
         restClient
             .get()
-            .uri(URI.create(verificationUrl))
+            .uri(verificationUrl.uri)
             .accept(MediaType.APPLICATION_JSON)
             .retrieve()
             .body<SufReceiptDTO>()!!
 
-    fun getTokenAndInvoiceNumber(verificationUrl: String): Pair<String, String> {
+    fun getTokenAndInvoiceNumber(verificationUrl: SufVerificationUrl): Pair<String, String> {
         val html = getVerificationPage(verificationUrl)
         val token = html.extract(TOKEN_REGEX, "specifications token")
         val invoiceNumber = html.extract(INVOICE_NUMBER_REGEX, "invoice number")
@@ -65,10 +68,10 @@ class SufClient(
         return response.items
     }
 
-    private fun getVerificationPage(verificationUrl: String): String =
+    private fun getVerificationPage(verificationUrl: SufVerificationUrl): String =
         restClient
             .get()
-            .uri(URI.create(verificationUrl))
+            .uri(verificationUrl.uri)
             .accept(MediaType.TEXT_HTML)
             .retrieve()
             .body<String>()!!
