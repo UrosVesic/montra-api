@@ -45,4 +45,5 @@ class AttachmentRepository(private val jdbc: JdbcClient) {
             .query { rs, _ -> StoredAttachment(rs.getString("bucket"), rs.getString("s3_key"), rs.getString("content_type")) }
             .optional()
             .orElse(null)
+
 }

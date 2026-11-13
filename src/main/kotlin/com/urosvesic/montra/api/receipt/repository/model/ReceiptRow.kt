@@ -2,20 +2,24 @@ package com.urosvesic.montra.api.receipt.repository.model
 
 import com.urosvesic.montra.api.category.model.ReceiptCategory
 import com.urosvesic.montra.api.receipt.model.InvoiceType
+import com.urosvesic.montra.api.receipt.model.Payment
 import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import com.urosvesic.montra.api.receipt.model.TransactionType
 import java.math.BigDecimal
 import java.time.OffsetDateTime
+import java.util.UUID
 
 /**
- * One row of `montra.receipts` as written on insert (id and created_at come from the DB).
- * Plain class, no ORM: [com.urosvesic.montra.api.receipt.repository.ReceiptRepository] binds it by hand.
+ * One row of `montra.receipts`. [id] and [createdAt] are set by the DB: null before insert,
+ * always present on rows read back. Plain class, no ORM: ReceiptRepository binds it by hand.
  */
 data class ReceiptRow(
+    val id: UUID? = null,
     val userId: String,
     val source: ReceiptSource,
     val status: ReceiptStatus,
+    val category: ReceiptCategory?,
     val taxId: String?,
     val businessName: String?,
     val locationName: String?,
@@ -24,12 +28,28 @@ data class ReceiptRow(
     val posTime: OffsetDateTime?,
     val invoiceType: InvoiceType,
     val transactionType: TransactionType,
-    /** JSON array, stored as jsonb. */
-    val paymentsJson: String,
+    /** Stored as jsonb: [{"type":"CARD","amount":149.40}] */
+    val payments: List<Payment>,
     val invoiceNumber: String,
     val totalAmount: BigDecimal,
     val sdcTime: OffsetDateTime?,
     val journal: String?,
     val verificationUrl: String?,
-    val category: ReceiptCategory?,
+    val createdAt: OffsetDateTime? = null,
+)
+
+/** One row of `montra.receipt_items`. [id] is set by the DB (null before insert). */
+data class ReceiptItemRow(
+    val id: UUID? = null,
+    val receiptId: UUID,
+    val lineNo: Int,
+    val name: String,
+    val gtin: String?,
+    val quantity: BigDecimal,
+    val unitPrice: BigDecimal,
+    val total: BigDecimal,
+    val taxLabel: String?,
+    val taxRate: BigDecimal?,
+    val taxBaseAmount: BigDecimal?,
+    val vatAmount: BigDecimal?,
 )

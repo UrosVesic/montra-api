@@ -1,8 +1,8 @@
 package com.urosvesic.montra.api.receipt.mapper
 
 import com.urosvesic.montra.api.category.model.ReceiptCategory
-import com.urosvesic.montra.api.category.model.categoryLabel
 import com.urosvesic.montra.api.receipt.dto.CreatePayment
+import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptItem
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.PaymentResponse
@@ -15,10 +15,14 @@ import com.urosvesic.montra.api.receipt.model.ReceiptHeader
 import com.urosvesic.montra.api.receipt.model.ReceiptItem
 import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
-import com.urosvesic.montra.api.receipt.model.StoredReceipt
-import com.urosvesic.montra.api.receipt.model.StoredReceiptItem
+import com.urosvesic.montra.api.receipt.model.ReceiptDetails
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
 import java.math.RoundingMode
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import java.util.UUID
 
 fun CreateReceiptRequest.toFiscalReceipt(): FiscalReceipt = FiscalReceipt(
     header = ReceiptHeader(
@@ -54,28 +58,37 @@ fun CreateReceiptItem.toReceiptItem(): ReceiptItem = ReceiptItem(
     vatAmount = vatAmount,
 )
 
-fun StoredReceipt.toResponse(): ReceiptResponse = ReceiptResponse(
-    id = id,
-    source = source,
-    status = status,
-    category = category,
-    categoryLabel = categoryLabel(category),
-    merchant = businessName,
-    location = locationName,
-    address = address,
-    city = city,
-    purchasedAt = posTime ?: createdAt,
-    transactionType = transactionType,
-    payments = payments.map { PaymentResponse(it.type.name, it.amount) },
-    invoiceNumber = invoiceNumber,
-    totalAmount = totalAmount,
-    verificationUrl = verificationUrl,
+fun ReceiptDetails.toResponse(): ReceiptResponse = ReceiptResponse(
+    id = checkNotNull(receipt.id),
+    source = receipt.source.name,
+    status = receipt.status.name,
+    category = receipt.category?.name,
+    categoryLabel = receipt.category?.label,
+    merchant = receipt.businessName,
+    location = receipt.locationName,
+    address = receipt.address,
+    city = receipt.city,
+    purchasedAt = receipt.posTime ?: checkNotNull(receipt.createdAt),
+    transactionType = receipt.transactionType.name,
+    payments = receipt.payments.map { it.toResponse() },
+    invoiceNumber = receipt.invoiceNumber,
+    totalAmount = receipt.totalAmount,
+    verificationUrl = receipt.verificationUrl,
     hasPhoto = hasPhoto,
     items = items.map { it.toResponse() },
 )
 
-fun StoredReceiptItem.toResponse(): ReceiptItemResponse =
-    ReceiptItemResponse(id, name, quantity, unitPrice, total, taxLabel, taxRate)
+fun Payment.toResponse(): PaymentResponse = PaymentResponse(type.name, amount)
+
+fun ReceiptItemRow.toResponse(): ReceiptItemResponse =
+    ReceiptItemResponse(checkNotNull(id), name, quantity, unitPrice, total, taxLabel, taxRate)
+
+fun ReceiptWithPhoto.toDetails(items: List<ReceiptItemRow>): ReceiptDetails =
+    ReceiptDetails(receipt, items, hasPhoto)
+
+/** 201 for a new receipt, 200 when the invoice was already saved. */
+fun CreateReceiptResponse.toResponseEntity(): ResponseEntity<CreateReceiptResponse> =
+    ResponseEntity.status(if (created) HttpStatus.CREATED else HttpStatus.OK).body(this)
 
 fun UpdateReceiptItem.toReceiptItem(): ReceiptItem = ReceiptItem(
     name = name.trim(),
@@ -91,11 +104,11 @@ fun FiscalReceipt.toReceiptRow(
     source: ReceiptSource,
     status: ReceiptStatus,
     category: ReceiptCategory?,
-    paymentsJson: String,
 ): ReceiptRow = ReceiptRow(
     userId = userId,
     source = source,
     status = status,
+    category = category,
     taxId = header.taxId,
     businessName = header.businessName,
     locationName = header.locationName,
@@ -104,11 +117,24 @@ fun FiscalReceipt.toReceiptRow(
     posTime = header.posTime,
     invoiceType = header.invoiceType,
     transactionType = header.transactionType,
-    paymentsJson = paymentsJson,
+    payments = header.payments,
     invoiceNumber = header.invoiceNumber,
     totalAmount = header.totalAmount,
     sdcTime = header.sdcTime,
     journal = journal,
     verificationUrl = verificationUrl,
-    category = category,
+)
+
+fun ReceiptItem.toItemRow(receiptId: UUID, lineNo: Int): ReceiptItemRow = ReceiptItemRow(
+    receiptId = receiptId,
+    lineNo = lineNo,
+    name = name,
+    gtin = gtin,
+    quantity = quantity,
+    unitPrice = unitPrice,
+    total = total,
+    taxLabel = taxLabel,
+    taxRate = taxRate,
+    taxBaseAmount = taxBaseAmount,
+    vatAmount = vatAmount,
 )

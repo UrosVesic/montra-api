@@ -2,10 +2,8 @@ package com.urosvesic.montra.api.expense.controller
 
 import com.urosvesic.montra.api.expense.dto.GroupedExpensesResponse
 import com.urosvesic.montra.api.expense.dto.ReceiptsByGroupResponse
-import com.urosvesic.montra.api.expense.mapper.toResponses
 import com.urosvesic.montra.api.expense.model.ExpenseGrouping
 import com.urosvesic.montra.api.expense.service.ExpenseService
-import com.urosvesic.montra.api.receipt.mapper.toResponse
 import com.urosvesic.montra.api.security.CurrentUser
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -25,11 +23,11 @@ class ExpenseController(private val expenses: ExpenseService) {
 
     @GetMapping("/category")
     fun byCategory(@AuthenticationPrincipal user: CurrentUser, @RequestParam month: String, @RequestParam(required = false) tz: String?): List<GroupedExpensesResponse> =
-        expenses.totalsByGroup(user.userId, ExpenseGrouping.CATEGORY, month, tz).toResponses(ExpenseGrouping.CATEGORY)
+        expenses.totalsByGroup(user.userId, ExpenseGrouping.CATEGORY, month, tz)
 
     @GetMapping("/merchant")
     fun byMerchant(@AuthenticationPrincipal user: CurrentUser, @RequestParam month: String, @RequestParam(required = false) tz: String?): List<GroupedExpensesResponse> =
-        expenses.totalsByGroup(user.userId, ExpenseGrouping.MERCHANT, month, tz).toResponses(ExpenseGrouping.MERCHANT)
+        expenses.totalsByGroup(user.userId, ExpenseGrouping.MERCHANT, month, tz)
 
     @GetMapping("/category/receipts")
     fun receiptsInCategory(
@@ -37,7 +35,7 @@ class ExpenseController(private val expenses: ExpenseService) {
         @RequestParam("name") category: String,
         @RequestParam month: String,
         @RequestParam(required = false) tz: String?,
-    ): ReceiptsByGroupResponse = receiptsInGroup(user, ExpenseGrouping.CATEGORY, category, month, tz)
+    ): ReceiptsByGroupResponse = expenses.receiptsInGroup(user.userId, ExpenseGrouping.CATEGORY, category, month, tz)
 
     @GetMapping("/merchant/receipts")
     fun receiptsOfMerchant(
@@ -45,10 +43,5 @@ class ExpenseController(private val expenses: ExpenseService) {
         @RequestParam("name") merchant: String,
         @RequestParam month: String,
         @RequestParam(required = false) tz: String?,
-    ): ReceiptsByGroupResponse = receiptsInGroup(user, ExpenseGrouping.MERCHANT, merchant, month, tz)
-
-    private fun receiptsInGroup(user: CurrentUser, grouping: ExpenseGrouping, group: String, month: String, tz: String?): ReceiptsByGroupResponse {
-        val result = expenses.receiptsInGroup(user.userId, grouping, group, month, tz)
-        return ReceiptsByGroupResponse(group, grouping.label(group), result.totalAmount, result.receipts.map { it.toResponse() })
-    }
+    ): ReceiptsByGroupResponse = expenses.receiptsInGroup(user.userId, ExpenseGrouping.MERCHANT, merchant, month, tz)
 }

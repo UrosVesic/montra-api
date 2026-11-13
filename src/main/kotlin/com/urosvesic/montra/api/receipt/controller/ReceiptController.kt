@@ -5,14 +5,11 @@ import com.urosvesic.montra.api.receipt.dto.CreateReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
-import com.urosvesic.montra.api.receipt.mapper.toFiscalReceipt
-import com.urosvesic.montra.api.receipt.mapper.toResponse
+import com.urosvesic.montra.api.receipt.mapper.toResponseEntity
 import com.urosvesic.montra.api.receipt.service.ReceiptService
 import com.urosvesic.montra.api.security.CurrentUser
-import com.urosvesic.montra.api.suf.client.model.SufReceiptDTO
 import jakarta.validation.Valid
 import java.util.UUID
-import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -32,14 +29,11 @@ class ReceiptController(private val receiptService: ReceiptService) {
     fun create(
         @AuthenticationPrincipal user: CurrentUser,
         @Valid @RequestBody request: ImportReceiptRequest,
-    ): ResponseEntity<CreateReceiptResponse> {
-        val result = receiptService.createFromQr(user.userId, request)
-        return ResponseEntity.status(if (result.created) HttpStatus.CREATED else HttpStatus.OK).body(result)
-    }
+    ): ResponseEntity<CreateReceiptResponse> = receiptService.createFromQr(user.userId, request).toResponseEntity()
 
     @GetMapping("/{id}")
     fun get(@AuthenticationPrincipal user: CurrentUser, @PathVariable id: UUID): ReceiptResponse =
-        receiptService.get(user.userId, id).toResponse()
+        receiptService.get(user.userId, id)
 
     /** Replaces total and items; returns the updated receipt with its recomputed status. */
     @PutMapping("/{id}")
@@ -47,5 +41,5 @@ class ReceiptController(private val receiptService: ReceiptService) {
         @AuthenticationPrincipal user: CurrentUser,
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateReceiptRequest,
-    ): ReceiptResponse = receiptService.update(user.userId, id, request.totalAmount, request.items).toResponse()
+    ): ReceiptResponse = receiptService.update(user.userId, id, request)
 }

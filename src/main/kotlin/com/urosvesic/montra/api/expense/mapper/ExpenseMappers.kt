@@ -1,8 +1,12 @@
 package com.urosvesic.montra.api.expense.mapper
 
 import com.urosvesic.montra.api.expense.dto.GroupedExpensesResponse
+import com.urosvesic.montra.api.expense.dto.ReceiptsByGroupResponse
 import com.urosvesic.montra.api.expense.model.ExpenseGroupTotal
 import com.urosvesic.montra.api.expense.model.ExpenseGrouping
+import com.urosvesic.montra.api.receipt.mapper.toResponse
+import com.urosvesic.montra.api.receipt.model.ReceiptDetails
+import com.urosvesic.montra.api.receipt.model.TransactionType
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -18,5 +22,17 @@ fun List<ExpenseGroupTotal>.toResponses(grouping: ExpenseGrouping): List<Grouped
         GroupedExpensesResponse(it.group, grouping.label(it.group), it.totalAmount, percentage, it.receiptCount)
     }
 }
+
+/** A group's receipts (newest first) with their net total: refunds subtract. */
+fun List<ReceiptDetails>.toReceiptsByGroupResponse(grouping: ExpenseGrouping, group: String): ReceiptsByGroupResponse =
+    ReceiptsByGroupResponse(
+        group = group,
+        label = grouping.label(group),
+        totalAmount = fold(BigDecimal.ZERO) { sum, r -> sum + r.signedAmount() },
+        receipts = map { it.toResponse() },
+    )
+
+private fun ReceiptDetails.signedAmount(): BigDecimal =
+    if (receipt.transactionType == TransactionType.REFUND) receipt.totalAmount.negate() else receipt.totalAmount
 
 private val HUNDRED = BigDecimal(100)

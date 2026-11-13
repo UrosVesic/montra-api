@@ -3,7 +3,8 @@ package com.urosvesic.montra.api.expense.repository
 import com.urosvesic.montra.api.expense.model.ExpenseGroupTotal
 import com.urosvesic.montra.api.expense.model.ExpenseGrouping
 import com.urosvesic.montra.api.expense.model.Period
-import java.util.UUID
+import com.urosvesic.montra.api.receipt.repository.ReceiptRepository
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 
@@ -12,7 +13,10 @@ import org.springframework.stereotype.Repository
  * the purchase time is unknown. Refunds count negative.
  */
 @Repository
-class ExpenseRepository(private val jdbc: JdbcClient) {
+class ExpenseRepository(
+    private val jdbc: JdbcClient,
+    private val receipts: ReceiptRepository,
+) {
 
     fun totalsByGroup(userId: String, grouping: ExpenseGrouping, period: Period): List<ExpenseGroupTotal> =
         jdbc.sql(
@@ -32,11 +36,11 @@ class ExpenseRepository(private val jdbc: JdbcClient) {
             .query { rs, _ -> ExpenseGroupTotal(rs.getString("grp"), rs.getBigDecimal("total"), rs.getInt("receipts")) }
             .list()
 
-    /** Ids of the group's receipts in the period, newest first. */
-    fun findReceiptIds(userId: String, grouping: ExpenseGrouping, group: String, period: Period): List<UUID> =
+    /** The group's receipts in the period, newest first. */
+    fun findReceipts(userId: String, grouping: ExpenseGrouping, group: String, period: Period): List<ReceiptWithPhoto> =
         jdbc.sql(
             """
-            select r.id
+            select ${ReceiptRepository.COLUMNS}
             from montra.receipts r
             where $USER_AND_PERIOD and ${grouping.sqlKey} = :group
             order by $PURCHASE_TIME desc
@@ -46,7 +50,7 @@ class ExpenseRepository(private val jdbc: JdbcClient) {
             .param("from", period.from)
             .param("to", period.to)
             .param("group", group)
-            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .query { rs, _ -> receipts.mapRow(rs) }
             .list()
 
     private companion object {

@@ -1,8 +1,8 @@
 package com.urosvesic.montra.api.receipt.controller
 
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
-import com.urosvesic.montra.api.receipt.model.FiscalReceipt
-import com.urosvesic.montra.api.receipt.model.StoredReceipt
+import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
+import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 import com.urosvesic.montra.api.receipt.service.ReceiptService
@@ -50,17 +50,7 @@ class ReceiptControllerTest {
     @BeforeEach
     fun reset() = clearMocks(receipts)
 
-    private val body = """
-        {
-          "verificationUrl": "https://suf.purs.gov.rs/v/?vl=abc",
-          "header": {
-            "businessName": "Wolt", "invoiceNumber": "INV-1", "totalAmount": 149.40,
-            "posTime": "2026-11-09T21:07:00+01:00",
-            "payments": [{"type": "CARD", "amount": 149.40}]
-          },
-          "items": [{"name": "Burger", "quantity": 1, "unitPrice": 149.40, "total": 149.40}]
-        }
-    """.trimIndent()
+    private val body = """{"verificationUrl": "https://suf.purs.gov.rs/v/?vl=abc"}"""
 
     @Test
     fun `requests without authorizer claims are rejected`() {
@@ -78,15 +68,14 @@ class ReceiptControllerTest {
     @Test
     fun `new qr receipt is created for the signed-in user`() {
         val id = UUID.randomUUID()
-        val saved = slot<FiscalReceipt>()
+        val saved = slot<ImportReceiptRequest>()
         every { receipts.createFromQr("user-a", capture(saved)) } returns CreateReceiptResponse(id, created = true)
 
         mvc.perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.receiptId").value(id.toString()))
 
-        assertEquals("INV-1", saved.captured.header.invoiceNumber)
-        assertEquals(1, saved.captured.items.size)
+        assertEquals("https://suf.purs.gov.rs/v/?vl=abc", saved.captured.verificationUrl)
     }
 
     @Test
@@ -99,23 +88,21 @@ class ReceiptControllerTest {
     }
 
     @Test
-    fun `missing invoice number is a bad request`() {
-        val invalid = body.replace("\"invoiceNumber\": \"INV-1\", ", "")
-
-        mvc.perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(invalid))
+    fun `missing verification url is a bad request`() {
+        mvc.perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isBadRequest)
     }
 
     @Test
     fun `update accepts negative discount lines`() {
         val id = UUID.randomUUID()
-        val stored = StoredReceipt(
-            id = id, source = "OCR_LLM", status = "COMPLETE", category = null, businessName = "Maxi",
-            locationName = null, address = null, city = null, posTime = null, transactionType = "SALE",
-            payments = emptyList(), invoiceNumber = null, totalAmount = BigDecimal("700"), verificationUrl = null,
-            createdAt = OffsetDateTime.now(), hasPhoto = false,
+        val stored = ReceiptResponse(
+            id = id, source = "OCR_LLM", status = "COMPLETE", category = null, categoryLabel = null,
+            merchant = "Maxi", location = null, address = null, city = null, purchasedAt = OffsetDateTime.now(),
+            transactionType = "SALE", payments = emptyList(), invoiceNumber = "INV-2", totalAmount = BigDecimal("700"),
+            verificationUrl = null, hasPhoto = false, items = emptyList(),
         )
-        every { receipts.update("user-a", id, BigDecimal("700"), any()) } returns stored
+        every { receipts.update("user-a", id, match { it.totalAmount.compareTo(BigDecimal("700")) == 0 && it.items.size == 2 }) } returns stored
         val update = """
             {"totalAmount": 700, "items": [
               {"name": "Milk", "quantity": 1, "unitPrice": 1000},

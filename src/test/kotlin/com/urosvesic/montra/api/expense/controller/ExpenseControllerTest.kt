@@ -1,8 +1,8 @@
 package com.urosvesic.montra.api.expense.controller
 
-import com.urosvesic.montra.api.expense.model.ExpenseGroupTotal
+import com.urosvesic.montra.api.expense.dto.GroupedExpensesResponse
+import com.urosvesic.montra.api.expense.dto.ReceiptsByGroupResponse
 import com.urosvesic.montra.api.expense.model.ExpenseGrouping
-import com.urosvesic.montra.api.expense.model.ReceiptsInGroup
 import com.urosvesic.montra.api.expense.service.ExpenseService
 import com.urosvesic.montra.api.security.SecurityConfig
 import com.urosvesic.montra.api.security.asUser
@@ -38,11 +38,11 @@ class ExpenseControllerTest {
     lateinit var expenses: ExpenseService
 
     @Test
-    fun `category totals with percentages for the current user`() {
+    fun `category totals for the current user`() {
         every { expenses.totalsByGroup("user-a", ExpenseGrouping.CATEGORY, "2026-11", null) } returns
             listOf(
-                ExpenseGroupTotal("GROCERIES", BigDecimal("300"), 3),
-                ExpenseGroupTotal("FUEL_TRANSPORT", BigDecimal("100"), 1),
+                GroupedExpensesResponse("GROCERIES", "Groceries", BigDecimal("300"), BigDecimal("75.00"), 3),
+                GroupedExpensesResponse("FUEL_TRANSPORT", "Fuel & transport", BigDecimal("100"), BigDecimal("25.00"), 1),
             )
 
         mvc.perform(get("/expenses/category").param("month", "2026-11").asUser("user-a"))
@@ -66,7 +66,7 @@ class ExpenseControllerTest {
     fun `merchant names with spaces, non-ascii letters and slashes are passed as a query parameter`() {
         val merchant = "VOJIN CUCIC PR KORČAGIN KAFANE R/S BEOGRAD"
         every { expenses.receiptsInGroup("user-a", ExpenseGrouping.MERCHANT, merchant, "2026-10", null) } returns
-            ReceiptsInGroup(emptyList(), BigDecimal.ZERO)
+            ReceiptsByGroupResponse(merchant, merchant, BigDecimal.ZERO, emptyList())
 
         mvc.perform(get("/expenses/merchant/receipts").param("month", "2026-10").param("name", merchant).asUser("user-a"))
             .andExpect(status().isOk)

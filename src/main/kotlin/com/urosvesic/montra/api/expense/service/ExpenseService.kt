@@ -1,12 +1,13 @@
 package com.urosvesic.montra.api.expense.service
 
-import com.urosvesic.montra.api.expense.model.ExpenseGroupTotal
+import com.urosvesic.montra.api.expense.dto.GroupedExpensesResponse
+import com.urosvesic.montra.api.expense.dto.ReceiptsByGroupResponse
+import com.urosvesic.montra.api.expense.mapper.toReceiptsByGroupResponse
+import com.urosvesic.montra.api.expense.mapper.toResponses
 import com.urosvesic.montra.api.expense.model.ExpenseGrouping
 import com.urosvesic.montra.api.expense.model.Period
-import com.urosvesic.montra.api.expense.model.ReceiptsInGroup
 import com.urosvesic.montra.api.expense.repository.ExpenseRepository
 import com.urosvesic.montra.api.receipt.service.ReceiptService
-import java.math.BigDecimal
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -15,21 +16,16 @@ import org.springframework.stereotype.Service
 
 @Service
 class ExpenseService(
-    private val expenses: ExpenseRepository,
+    private val expenseRepository: ExpenseRepository,
     private val receipts: ReceiptService,
 ) {
 
-    fun totalsByGroup(userId: String, grouping: ExpenseGrouping, month: String, tz: String?): List<ExpenseGroupTotal> =
-        expenses.totalsByGroup(userId, grouping, monthPeriod(month, tz))
+    fun totalsByGroup(userId: String, grouping: ExpenseGrouping, month: String, tz: String?): List<GroupedExpensesResponse> =
+        expenseRepository.totalsByGroup(userId, grouping, monthPeriod(month, tz)).toResponses(grouping)
 
-    fun receiptsInGroup(userId: String, grouping: ExpenseGrouping, group: String, month: String, tz: String?): ReceiptsInGroup {
-        val ids = expenses.findReceiptIds(userId, grouping, group, monthPeriod(month, tz))
-        val found = receipts.findWithItems(userId, ids)
-        val total = found.fold(BigDecimal.ZERO) { sum, r ->
-            if (r.transactionType == "REFUND") sum - r.totalAmount else sum + r.totalAmount
-        }
-        return ReceiptsInGroup(found, total)
-    }
+    fun receiptsInGroup(userId: String, grouping: ExpenseGrouping, group: String, month: String, tz: String?): ReceiptsByGroupResponse =
+        receipts.withItems(expenseRepository.findReceipts(userId, grouping, group, monthPeriod(month, tz)))
+            .toReceiptsByGroupResponse(grouping, group)
 
     /** "2026-11" -> [2026-11-01T00:00, 2026-12-01T00:00) in the user's time zone (UTC if none given). */
     private fun monthPeriod(month: String, tz: String?): Period {

@@ -1,12 +1,15 @@
 package com.urosvesic.montra.api.receipt.repository
 
+import com.urosvesic.montra.api.category.model.ReceiptCategory
+import com.urosvesic.montra.api.receipt.model.InvoiceType
 import com.urosvesic.montra.api.receipt.model.Payment
 import com.urosvesic.montra.api.receipt.model.PaymentType
-import com.urosvesic.montra.api.receipt.model.ReceiptItem
+import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
-import com.urosvesic.montra.api.receipt.model.StoredReceipt
-import com.urosvesic.montra.api.receipt.model.StoredReceiptItem
+import com.urosvesic.montra.api.receipt.model.TransactionType
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
 import java.math.BigDecimal
 import java.sql.ResultSet
 import java.time.OffsetDateTime
@@ -15,7 +18,10 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import tools.jackson.databind.json.JsonMapper
 
-/** Every read is scoped to the user: another user's receipt is indistinguishable from a missing one. */
+/**
+ * montra.receipts and montra.receipt_items, read and written as [ReceiptRow] / [ReceiptItemRow].
+ * Every read is scoped to the user: another user's receipt is indistinguishable from a missing one.
+ */
 @Repository
 class ReceiptRepository(
     private val jdbc: JdbcClient,
@@ -34,7 +40,7 @@ class ReceiptRepository(
                 :userId, :source, :status, :taxId, :businessName, :locationName, :address, :city,
                 :posTime, :invoiceType, :transactionType, cast(:payments as jsonb), :invoiceNumber,
                 :totalAmount, :sdcTime, :journal, :verificationUrl, :category)
-            on conflict (user_id, invoice_number) where invoice_number is not null do nothing
+            on conflict (user_id, invoice_number) do nothing
             returning id
             """.trimIndent(),
         )
@@ -49,7 +55,7 @@ class ReceiptRepository(
             .param("posTime", row.posTime)
             .param("invoiceType", row.invoiceType.name)
             .param("transactionType", row.transactionType.name)
-            .param("payments", row.paymentsJson)
+            .param("payments", writePayments(row.payments))
             .param("invoiceNumber", row.invoiceNumber)
             .param("totalAmount", row.totalAmount)
             .param("sdcTime", row.sdcTime)
@@ -60,6 +66,28 @@ class ReceiptRepository(
             .optional()
             .orElse(null)
 
+    /** Receipts in the order of [ids]; ids of other users are dropped. */
+    fun findByIds(userId: String, ids: List<UUID>): List<ReceiptWithPhoto> {
+        if (ids.isEmpty()) return emptyList()
+        val byId = jdbc.sql(
+            """
+            select $COLUMNS
+            from montra.receipts r
+            where r.user_id = :userId and r.id in (:ids)
+            """.trimIndent(),
+        )
+            .param("userId", userId)
+            .param("ids", ids)
+            .query { rs, _ -> mapRow(rs) }
+            .list()
+            .associateBy { it.receipt.id }
+        return ids.mapNotNull { byId[it] }
+    }
+
+    /** Maps a row selected with [COLUMNS]; for other repositories that filter receipts their own way. */
+    fun mapRow(rs: ResultSet): ReceiptWithPhoto =
+        ReceiptWithPhoto(rs.toReceiptRow(), rs.getBoolean("has_photo"))
+
     fun findIdByInvoiceNumber(userId: String, invoiceNumber: String): UUID? =
         jdbc.sql("select id from montra.receipts where user_id = :userId and invoice_number = :invoiceNumber")
             .param("userId", userId)
@@ -68,30 +96,12 @@ class ReceiptRepository(
             .optional()
             .orElse(null)
 
-    fun insertItem(receiptId: UUID, lineNo: Int, item: ReceiptItem) {
-        jdbc.sql(
-            """
-            insert into montra.receipt_items (
-                receipt_id, line_no, name, gtin, quantity, unit_price, total,
-                tax_label, tax_rate, tax_base_amount, vat_amount)
-            values (
-                :receiptId, :lineNo, :name, :gtin, :quantity, :unitPrice, :total,
-                :taxLabel, :taxRate, :taxBaseAmount, :vatAmount)
-            """.trimIndent(),
-        )
-            .param("receiptId", receiptId)
-            .param("lineNo", lineNo)
-            .param("name", item.name)
-            .param("gtin", item.gtin)
-            .param("quantity", item.quantity)
-            .param("unitPrice", item.unitPrice)
-            .param("total", item.total)
-            .param("taxLabel", item.taxLabel)
-            .param("taxRate", item.taxRate)
-            .param("taxBaseAmount", item.taxBaseAmount)
-            .param("vatAmount", item.vatAmount)
-            .update()
-    }
+    fun existsForUser(userId: String, receiptId: UUID): Boolean =
+        jdbc.sql("select exists(select 1 from montra.receipts where id = :id and user_id = :userId)")
+            .param("id", receiptId)
+            .param("userId", userId)
+            .query(Boolean::class.java)
+            .single()
 
     /** Locks the receipt row for the rest of the transaction; false if missing or another user's. */
     fun lockForUser(userId: String, receiptId: UUID): Boolean =
@@ -110,8 +120,51 @@ class ReceiptRepository(
             .update()
     }
 
+    /** Items grouped by receipt id, each list ordered by line number. */
+    fun findItems(receiptIds: List<UUID>): Map<UUID, List<ReceiptItemRow>> {
+        if (receiptIds.isEmpty()) return emptyMap()
+        return jdbc.sql(
+            """
+            select id, receipt_id, line_no, name, gtin, quantity, unit_price, total,
+                   tax_label, tax_rate, tax_base_amount, vat_amount
+            from montra.receipt_items
+            where receipt_id in (:ids)
+            order by receipt_id, line_no
+            """.trimIndent(),
+        )
+            .param("ids", receiptIds)
+            .query { rs, _ -> rs.toReceiptItemRow() }
+            .list()
+            .groupBy { it.receiptId }
+    }
+
+    fun insertItem(item: ReceiptItemRow) {
+        jdbc.sql(
+            """
+            insert into montra.receipt_items (
+                receipt_id, line_no, name, gtin, quantity, unit_price, total,
+                tax_label, tax_rate, tax_base_amount, vat_amount)
+            values (
+                :receiptId, :lineNo, :name, :gtin, :quantity, :unitPrice, :total,
+                :taxLabel, :taxRate, :taxBaseAmount, :vatAmount)
+            """.trimIndent(),
+        )
+            .param("receiptId", item.receiptId)
+            .param("lineNo", item.lineNo)
+            .param("name", item.name)
+            .param("gtin", item.gtin)
+            .param("quantity", item.quantity)
+            .param("unitPrice", item.unitPrice)
+            .param("total", item.total)
+            .param("taxLabel", item.taxLabel)
+            .param("taxRate", item.taxRate)
+            .param("taxBaseAmount", item.taxBaseAmount)
+            .param("vatAmount", item.vatAmount)
+            .update()
+    }
+
     /** Only the user-editable fields; gtin and tax amounts from the fiscal data are kept. */
-    fun updateItem(itemId: UUID, item: ReceiptItem) {
+    fun updateItem(item: ReceiptItemRow) {
         jdbc.sql(
             """
             update montra.receipt_items
@@ -120,7 +173,7 @@ class ReceiptRepository(
             where id = :id
             """.trimIndent(),
         )
-            .param("id", itemId)
+            .param("id", checkNotNull(item.id) { "updateItem needs a stored item" })
             .param("name", item.name)
             .param("quantity", item.quantity)
             .param("unitPrice", item.unitPrice)
@@ -138,86 +191,65 @@ class ReceiptRepository(
             .update()
     }
 
-    fun existsForUser(userId: String, receiptId: UUID): Boolean =
-        jdbc.sql("select exists(select 1 from montra.receipts where id = :id and user_id = :userId)")
-            .param("id", receiptId)
-            .param("userId", userId)
-            .query(Boolean::class.java)
-            .single()
-
-    /** Receipts without items, in the order of [ids]. */
-    fun findByIds(userId: String, ids: List<UUID>): List<StoredReceipt> {
-        if (ids.isEmpty()) return emptyList()
-        val byId = jdbc.sql(
-            """
-            select r.id, r.source, r.status, r.category, r.business_name, r.location_name, r.address,
-                   r.city, r.pos_time, r.transaction_type, r.payments::text as payments, r.invoice_number,
-                   r.total_amount, r.verification_url, r.created_at,
-                   exists(select 1 from montra.receipt_attachments a where a.receipt_id = r.id) as has_photo
-            from montra.receipts r
-            where r.user_id = :userId and r.id in (:ids)
-            """.trimIndent(),
-        )
-            .param("userId", userId)
-            .param("ids", ids)
-            .query { rs, _ -> rs.toStoredReceipt() }
-            .list()
-            .associateBy { it.id }
-        return ids.mapNotNull { byId[it] }
-    }
-
-    fun findItems(receiptIds: List<UUID>): Map<UUID, List<StoredReceiptItem>> {
-        if (receiptIds.isEmpty()) return emptyMap()
-        return jdbc.sql(
-            """
-            select id, receipt_id, line_no, name, quantity, unit_price, total, tax_label, tax_rate
-            from montra.receipt_items
-            where receipt_id in (:ids)
-            order by receipt_id, line_no
-            """.trimIndent(),
-        )
-            .param("ids", receiptIds)
-            .query { rs, _ ->
-                rs.getObject("receipt_id", UUID::class.java) to StoredReceiptItem(
-                    id = rs.getObject("id", UUID::class.java),
-                    lineNo = rs.getInt("line_no"),
-                    name = rs.getString("name"),
-                    quantity = rs.getBigDecimal("quantity"),
-                    unitPrice = rs.getBigDecimal("unit_price"),
-                    total = rs.getBigDecimal("total"),
-                    taxLabel = rs.getString("tax_label"),
-                    taxRate = rs.getBigDecimal("tax_rate"),
-                )
-            }
-            .list()
-            .groupBy({ it.first }, { it.second })
-    }
-
-    private fun ResultSet.toStoredReceipt() = StoredReceipt(
+    private fun ResultSet.toReceiptRow() = ReceiptRow(
         id = getObject("id", UUID::class.java),
-        source = getString("source"),
-        status = getString("status"),
-        category = getString("category"),
+        userId = getString("user_id"),
+        source = ReceiptSource.valueOf(getString("source")),
+        status = ReceiptStatus.valueOf(getString("status")),
+        // lenient: an unknown/retired category reads as uncategorized instead of failing the request
+        category = getString("category")?.let { name -> ReceiptCategory.entries.firstOrNull { it.name == name } },
+        taxId = getString("tax_id"),
         businessName = getString("business_name"),
         locationName = getString("location_name"),
         address = getString("address"),
         city = getString("city"),
         posTime = getObject("pos_time", OffsetDateTime::class.java),
-        transactionType = getString("transaction_type"),
-        payments = parsePayments(getString("payments")),
+        invoiceType = InvoiceType.valueOf(getString("invoice_type")),
+        transactionType = TransactionType.valueOf(getString("transaction_type")),
+        payments = readPayments(getString("payments")),
         invoiceNumber = getString("invoice_number"),
         totalAmount = getBigDecimal("total_amount"),
+        sdcTime = getObject("sdc_time", OffsetDateTime::class.java),
+        journal = getString("journal"),
         verificationUrl = getString("verification_url"),
         createdAt = getObject("created_at", OffsetDateTime::class.java),
-        hasPhoto = getBoolean("has_photo"),
     )
 
-    /** [{"type":"CARD","amount":149.40}], read via the tree model (no reflection, native-friendly). */
-    private fun parsePayments(json: String?): List<Payment> =
+    private fun ResultSet.toReceiptItemRow() = ReceiptItemRow(
+        id = getObject("id", UUID::class.java),
+        receiptId = getObject("receipt_id", UUID::class.java),
+        lineNo = getInt("line_no"),
+        name = getString("name"),
+        gtin = getString("gtin"),
+        quantity = getBigDecimal("quantity"),
+        unitPrice = getBigDecimal("unit_price"),
+        total = getBigDecimal("total"),
+        taxLabel = getString("tax_label"),
+        taxRate = getBigDecimal("tax_rate"),
+        taxBaseAmount = getBigDecimal("tax_base_amount"),
+        vatAmount = getBigDecimal("vat_amount"),
+    )
+
+    /** Maps, not Payment objects: no reflection needed in the native image. */
+    private fun writePayments(payments: List<Payment>): String =
+        jsonMapper.writeValueAsString(payments.map { mapOf("type" to it.type.name, "amount" to it.amount) })
+
+    /** Read via the tree model (no reflection, native-friendly); unknown types are skipped. */
+    private fun readPayments(json: String?): List<Payment> =
         json?.let { jsonMapper.readTree(it) }
             ?.mapNotNull { node ->
                 val type = PaymentType.entries.firstOrNull { it.name == node.path("type").asString() }
                 type?.let { Payment(it, node.path("amount").decimalValue()) }
             }
             .orEmpty()
+
+    companion object {
+        /** Select list for `montra.receipts r`, read by [mapRow]. */
+        const val COLUMNS = """
+            r.id, r.user_id, r.source, r.status, r.category, r.tax_id, r.business_name, r.location_name,
+            r.address, r.city, r.pos_time, r.invoice_type, r.transaction_type, r.payments::text as payments,
+            r.invoice_number, r.total_amount, r.sdc_time, r.journal, r.verification_url, r.created_at,
+            exists(select 1 from montra.receipt_attachments a where a.receipt_id = r.id) as has_photo
+        """
+    }
 }

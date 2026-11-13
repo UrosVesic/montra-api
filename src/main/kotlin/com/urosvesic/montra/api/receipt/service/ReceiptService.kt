@@ -6,18 +6,21 @@ import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
-import com.urosvesic.montra.api.receipt.mapper.toJsonRows
+import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
+import com.urosvesic.montra.api.receipt.mapper.toDetails
+import com.urosvesic.montra.api.receipt.mapper.toResponse
 import com.urosvesic.montra.api.receipt.mapper.toReceiptItem
+import com.urosvesic.montra.api.receipt.mapper.toItemRow
 import com.urosvesic.montra.api.receipt.mapper.toReceiptRow
 import com.urosvesic.montra.api.receipt.mapper.toFiscalReceipt
 import com.urosvesic.montra.api.receipt.model.FiscalReceipt
 import com.urosvesic.montra.api.receipt.model.ReceiptItem
 import com.urosvesic.montra.api.receipt.model.ReceiptSource
-import com.urosvesic.montra.api.receipt.model.StoredReceipt
-import com.urosvesic.montra.api.receipt.model.StoredReceiptItem
+import com.urosvesic.montra.api.receipt.model.ReceiptDetails
 import com.urosvesic.montra.api.receipt.repository.ReceiptRepository
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
 import com.urosvesic.montra.api.suf.client.SufClient
-import com.urosvesic.montra.api.suf.client.model.SufReceiptDTO
 import com.urosvesic.montra.api.web.NotFoundException
 import java.math.BigDecimal
 import java.net.URI
@@ -25,14 +28,12 @@ import java.util.UUID
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
-import tools.jackson.databind.json.JsonMapper
 
 @Service
 class ReceiptService(
     private val receiptRepository: ReceiptRepository,
     private val validation: ReceiptValidationService,
     private val categorization: ReceiptCategorizationService,
-    private val jsonMapper: JsonMapper,
     private val transactions: TransactionTemplate,
     private val sufClient: SufClient
 ) {
@@ -54,11 +55,10 @@ class ReceiptService(
 
         val status = validation.validate(receipt)
         val category = categorizeOrNull(receipt)
-        val paymentsJson = jsonMapper.writeValueAsString(receipt.header.payments.toJsonRows())
 
         return transactions.execute {
             val newId = receiptRepository.insertIfAbsent(
-                receipt.toReceiptRow(userId, ReceiptSource.FRONTEND_QR, status, category, paymentsJson),
+                receipt.toReceiptRow(userId, ReceiptSource.FRONTEND_QR, status, category),
             )
             if (newId == null) {
                 // a concurrent request saved the same invoice first
@@ -66,7 +66,7 @@ class ReceiptService(
                     checkNotNull(receiptRepository.findIdByInvoiceNumber(userId, receipt.header.invoiceNumber))
                 CreateReceiptResponse(existingId, created = false)
             } else {
-                receipt.items.forEachIndexed { index, item -> receiptRepository.insertItem(newId, index + 1, item) }
+                receipt.items.forEachIndexed { index, item -> receiptRepository.insertItem(item.toItemRow(newId, index + 1)) }
                 CreateReceiptResponse(newId, created = true)
             }
         }
@@ -79,20 +79,17 @@ class ReceiptService(
      * lines) are allowed. The status is recomputed, so a NEEDS_REVIEW receipt becomes
      * COMPLETE once its items add up to the total.
      */
-    fun update(
-        userId: String,
-        receiptId: UUID,
-        totalAmount: BigDecimal,
-        items: List<UpdateReceiptItem>
-    ): StoredReceipt {
-        val requested = items.map { it.id to it.toReceiptItem() }
+    fun update(userId: String, receiptId: UUID, request: UpdateReceiptRequest): ReceiptResponse {
+        val totalAmount = request.totalAmount
+        val requested = request.items.map { it.id to it.toReceiptItem() }
         val ids = requested.mapNotNull { it.first }
         require(ids.size == ids.toSet().size) { "Duplicate item id" }
         val status = validation.validate(totalAmount, requested.map { it.second })
 
         transactions.executeWithoutResult {
             if (!receiptRepository.lockForUser(userId, receiptId)) throw NotFoundException("Receipt not found")
-            val existing = receiptRepository.findItems(listOf(receiptId))[receiptId].orEmpty().associateBy { it.id }
+            val existing = receiptRepository.findItems(listOf(receiptId))[receiptId].orEmpty()
+                .associateBy { checkNotNull(it.id) }
             require(existing.keys.containsAll(ids)) { "Unknown item id" }
 
             receiptRepository.updateTotalAndStatus(receiptId, totalAmount, status)
@@ -101,30 +98,30 @@ class ReceiptService(
             var nextLineNo = (existing.values.maxOfOrNull { it.lineNo } ?: 0) + 1
             requested.forEach { (id, item) ->
                 when {
-                    id == null -> receiptRepository.insertItem(receiptId, nextLineNo++, item)
-                    existing.getValue(id).differsFrom(item) -> receiptRepository.updateItem(id, item)
+                    id == null -> receiptRepository.insertItem(item.toItemRow(receiptId, nextLineNo++))
+                    existing.getValue(id).differsFrom(item) ->
+                        receiptRepository.updateItem(item.toItemRow(receiptId, existing.getValue(id).lineNo).copy(id = id))
                 }
             }
         }
         return get(userId, receiptId)
     }
 
-    fun get(userId: String, receiptId: UUID): StoredReceipt =
-        findWithItems(userId, listOf(receiptId)).firstOrNull()
+    fun get(userId: String, receiptId: UUID): ReceiptResponse =
+        withItems(receiptRepository.findByIds(userId, listOf(receiptId))).firstOrNull()?.toResponse()
             ?: throw NotFoundException("Receipt not found")
 
-    /** Receipts with their items, in the order of [ids]; ids of other users are dropped. */
-    fun findWithItems(userId: String, ids: List<UUID>): List<StoredReceipt> {
-        val receipts = receiptRepository.findByIds(userId, ids)
-        val items = receiptRepository.findItems(receipts.map { it.id })
-        return receipts.map { it.copy(items = items[it.id].orEmpty()) }
+    /** Adds the items (one query) to already loaded receipts, keeping their order. */
+    fun withItems(receipts: List<ReceiptWithPhoto>): List<ReceiptDetails> {
+        val items = receiptRepository.findItems(receipts.map { it.receipt.id!! })
+        return receipts.map { it.toDetails(items[it.receipt.id].orEmpty()) }
     }
 
     fun requireOwned(userId: String, receiptId: UUID) {
         if (!receiptRepository.existsForUser(userId, receiptId)) throw NotFoundException("Receipt not found")
     }
 
-    private fun StoredReceiptItem.differsFrom(item: ReceiptItem): Boolean =
+    private fun ReceiptItemRow.differsFrom(item: ReceiptItem): Boolean =
         name != item.name ||
                 quantity.compareTo(item.quantity) != 0 ||
                 unitPrice.compareTo(item.unitPrice) != 0 ||
