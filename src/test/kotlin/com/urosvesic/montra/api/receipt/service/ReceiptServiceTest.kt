@@ -8,6 +8,8 @@ import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import com.urosvesic.montra.api.receipt.repository.ReceiptRepository
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptUpsertResult
 import com.urosvesic.montra.api.suf.client.SufClient
 import com.urosvesic.montra.api.suf.client.model.SufInvoiceRequest
 import com.urosvesic.montra.api.suf.client.model.SufInvoiceResult
@@ -21,6 +23,7 @@ import io.mockk.slot
 import io.mockk.verify
 import java.math.BigDecimal
 import java.time.Instant
+import java.util.Optional
 import java.util.UUID
 import java.util.function.Consumer
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -69,29 +72,32 @@ class ReceiptServiceTest {
     )
 
     @Test
-    fun `already saved invoice is returned without categorizing again`() {
+    fun `already saved invoice is returned without inserting again`() {
         val existing = UUID.randomUUID()
         every { sufClient.getReceiptDetails(url) } returns sufReceipt
-        every { repository.findIdByInvoiceNumber("u", "INV-1") } returns existing
+        every { categorization.categorize(any()) } throws IllegalStateException("jev down")
+        every { repository.findIdByInvoiceNumber("u", "INV-1") } returns
+            Optional.of(mockk<ReceiptRow> { every { id } returns existing })
 
         val result = service.createFromQr("u", ImportReceiptRequest(url))
 
         assertEquals(existing, result.receiptId)
         assertFalse(result.created)
-        verify(exactly = 0) { categorization.categorize(any()) }
+        verify(exactly = 0) { repository.upsert(any()) }
     }
 
     @Test
     fun `jev failure saves the receipt uncategorized`() {
         val newId = UUID.randomUUID()
         every { sufClient.getReceiptDetails(url) } returns sufReceipt
-        every { repository.findIdByInvoiceNumber("u", "INV-1") } returns null
+        every { repository.findIdByInvoiceNumber("u", "INV-1") } returns Optional.empty()
         every { categorization.categorize(any()) } throws IllegalStateException("jev down")
         every {
-            repository.insertIfAbsent(
+            repository.upsert(
                 match { it.userId == "u" && it.source == ReceiptSource.FRONTEND_QR && it.category == null },
             )
-        } returns newId
+        } answers { ReceiptUpsertResult(firstArg<ReceiptRow>().copy(id = newId), created = true) }
+        every { repository.insertItem(any()) } just runs
 
         val result = service.createFromQr("u", ImportReceiptRequest(url))
 

@@ -24,39 +24,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import java.util.UUID
 
-fun CreateReceiptRequest.toFiscalReceipt(): FiscalReceipt = FiscalReceipt(
-    header = ReceiptHeader(
-        taxId = header.taxId?.trim(),
-        businessName = header.businessName?.trim(),
-        locationName = header.locationName?.trim(),
-        address = header.address?.trim(),
-        city = header.city?.trim(),
-        posTime = header.posTime,
-        invoiceType = header.invoiceType,
-        transactionType = header.transactionType,
-        payments = header.payments.map { it.toPayment() },
-        invoiceNumber = header.invoiceNumber.trim(),
-        totalAmount = header.totalAmount,
-        sdcTime = header.sdcTime,
-    ),
-    items = items.map { it.toReceiptItem() },
-    journal = journal,
-    verificationUrl = verificationUrl.trim(),
-)
-
-fun CreatePayment.toPayment(): Payment = Payment(type, amount)
-
-fun CreateReceiptItem.toReceiptItem(): ReceiptItem = ReceiptItem(
-    name = name.trim(),
-    gtin = gtin,
-    quantity = quantity,
-    unitPrice = unitPrice,
-    total = total,
-    taxLabel = taxLabel,
-    taxRate = taxRate,
-    taxBaseAmount = taxBaseAmount,
-    vatAmount = vatAmount,
-)
 
 fun ReceiptDetails.toResponse(): ReceiptResponse = ReceiptResponse(
     id = checkNotNull(receipt.id),

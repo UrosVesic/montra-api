@@ -9,6 +9,7 @@ import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import com.urosvesic.montra.api.receipt.model.TransactionType
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptUpsertResult
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
 import java.math.BigDecimal
 import java.sql.ResultSet
@@ -17,6 +18,7 @@ import java.util.UUID
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import tools.jackson.databind.json.JsonMapper
+import java.util.Optional
 
 /**
  * montra.receipts and montra.receipt_items, read and written as [ReceiptRow] / [ReceiptItemRow].
@@ -28,8 +30,12 @@ class ReceiptRepository(
     private val jsonMapper: JsonMapper,
 ) {
 
-    /** Returns the new id, or null if the user already has a receipt with this invoice number. */
-    fun insertIfAbsent(row: ReceiptRow): UUID? =
+    /**
+     * Inserts the receipt, or returns the user's existing receipt with this invoice number.
+     * The conflict branch is a no-op update only so that `returning` yields the existing row;
+     * `xmax = 0` is true only for a freshly inserted row.
+     */
+    fun upsert(row: ReceiptRow): ReceiptUpsertResult =
         jdbc.sql(
             """
             insert into montra.receipts (
@@ -40,8 +46,9 @@ class ReceiptRepository(
                 :userId, :source, :status, :taxId, :businessName, :locationName, :address, :city,
                 :posTime, :invoiceType, :transactionType, cast(:payments as jsonb), :invoiceNumber,
                 :totalAmount, :sdcTime, :journal, :verificationUrl, :category)
-            on conflict (user_id, invoice_number) do nothing
-            returning id
+            on conflict (user_id, invoice_number)
+            do update set invoice_number = excluded.invoice_number
+            returning *, (xmax = 0) as created
             """.trimIndent(),
         )
             .param("userId", row.userId)
@@ -62,9 +69,8 @@ class ReceiptRepository(
             .param("journal", row.journal)
             .param("verificationUrl", row.verificationUrl)
             .param("category", row.category?.name)
-            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
-            .optional()
-            .orElse(null)
+            .query { rs, _ -> ReceiptUpsertResult(rs.toReceiptRow(), rs.getBoolean("created")) }
+            .single()
 
     /** Receipts in the order of [ids]; ids of other users are dropped. */
     fun findByIds(userId: String, ids: List<UUID>): List<ReceiptWithPhoto> {
@@ -88,13 +94,12 @@ class ReceiptRepository(
     fun mapRow(rs: ResultSet): ReceiptWithPhoto =
         ReceiptWithPhoto(rs.toReceiptRow(), rs.getBoolean("has_photo"))
 
-    fun findIdByInvoiceNumber(userId: String, invoiceNumber: String): UUID? =
-        jdbc.sql("select id from montra.receipts where user_id = :userId and invoice_number = :invoiceNumber")
+    fun findIdByInvoiceNumber(userId: String, invoiceNumber: String): Optional<ReceiptRow> =
+        jdbc.sql("select * from montra.receipts where user_id = :userId and invoice_number = :invoiceNumber")
             .param("userId", userId)
             .param("invoiceNumber", invoiceNumber)
-            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .query { rs, _ -> rs.toReceiptRow() }
             .optional()
-            .orElse(null)
 
     fun existsForUser(userId: String, receiptId: UUID): Boolean =
         jdbc.sql("select exists(select 1 from montra.receipts where id = :id and user_id = :userId)")

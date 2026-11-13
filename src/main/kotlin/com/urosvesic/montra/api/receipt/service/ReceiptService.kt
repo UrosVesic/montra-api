@@ -19,6 +19,8 @@ import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptDetails
 import com.urosvesic.montra.api.receipt.repository.ReceiptRepository
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptUpsertResult
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
 import com.urosvesic.montra.api.suf.client.SufClient
 import com.urosvesic.montra.api.web.NotFoundException
@@ -49,28 +51,34 @@ class ReceiptService(
         requireSufUrl(request.verificationUrl)
         val receipt = sufClient.getReceiptDetails(request.verificationUrl).toFiscalReceipt(request.verificationUrl)
 
-        receiptRepository.findIdByInvoiceNumber(userId, receipt.header.invoiceNumber)?.let {
-            return CreateReceiptResponse(it, created = false)
-        }
-
         val status = validation.validate(receipt)
         val category = categorizeOrNull(receipt)
 
         return transactions.execute {
-            val newId = receiptRepository.insertIfAbsent(
+            val (saved, created) = getOrUpsert(
                 receipt.toReceiptRow(userId, ReceiptSource.FRONTEND_QR, status, category),
             )
-            if (newId == null) {
-                // a concurrent request saved the same invoice first
-                val existingId =
-                    checkNotNull(receiptRepository.findIdByInvoiceNumber(userId, receipt.header.invoiceNumber))
-                CreateReceiptResponse(existingId, created = false)
-            } else {
-                receipt.items.forEachIndexed { index, item -> receiptRepository.insertItem(item.toItemRow(newId, index + 1)) }
-                CreateReceiptResponse(newId, created = true)
+            // not created: a concurrent request saved the same invoice first
+            if (created) {
+                saveItems(receipt.items, saved.id!!)
             }
+            CreateReceiptResponse(saved.id!!, created)
         }
     }
+
+    fun getOrUpsert(receiptRow: ReceiptRow): ReceiptUpsertResult =
+        receiptRepository.findIdByInvoiceNumber(receiptRow.userId, receiptRow.invoiceNumber)
+            .map { ReceiptUpsertResult(it, false) }
+            .orElseGet { receiptRepository.upsert(receiptRow) }
+
+    fun saveItems(items: List<ReceiptItem>, receiptId: UUID) {
+        items.forEachIndexed { index, item ->
+            receiptRepository.insertItem(
+                item.toItemRow(receiptId, index + 1)
+            )
+        }
+    }
+
 
     /**
      * Manual correction: sets the total and syncs the items with [items] (the full desired
@@ -100,7 +108,9 @@ class ReceiptService(
                 when {
                     id == null -> receiptRepository.insertItem(item.toItemRow(receiptId, nextLineNo++))
                     existing.getValue(id).differsFrom(item) ->
-                        receiptRepository.updateItem(item.toItemRow(receiptId, existing.getValue(id).lineNo).copy(id = id))
+                        receiptRepository.updateItem(
+                            item.toItemRow(receiptId, existing.getValue(id).lineNo).copy(id = id)
+                        )
                 }
             }
         }

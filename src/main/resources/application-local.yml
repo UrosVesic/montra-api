@@ -1,8 +1,13 @@
 # Local development: Tomcat on :8080 instead of the Lambda serverless container, user from the
 # X-User-Id header. Config still comes from Parameter Store (/montra/api/) with your local AWS
-# credentials; override with env vars if needed (e.g. DB_PASSWORD -> db-password isn't mapped,
-# so pass -Ddb-password=... to use a different value).
+# credentials. The database is the local one from compose.yaml; override DB_HOST/DB_PORT/DB_USER/
+# DB_PASSWORD to use another.
 spring:
+  datasource:
+    # local Postgres from compose.yaml (`docker compose up -d`)
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
   autoconfigure:
     exclude: org.springframework.cloud.function.serverless.web.ServerlessAutoConfiguration
 server:
