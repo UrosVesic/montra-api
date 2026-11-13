@@ -54,6 +54,11 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- Boot 4: RestClient.Builder auto-config lives in its own module -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
@@ -64,7 +69,7 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-jdbc</artifactId>
+            <artifactId>spring-boot-starter-data-jdbc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
@@ -80,6 +85,14 @@
                     <groupId>software.amazon.awssdk</groupId>
                     <artifactId>netty-nio-client</artifactId>
                 </exclusion>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache5-client</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
         <!-- S3Client + S3Presigner for attachments -->
@@ -91,7 +104,20 @@
                     <groupId>software.amazon.awssdk</groupId>
                     <artifactId>netty-nio-client</artifactId>
                 </exclusion>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache5-client</artifactId>
+                </exclusion>
             </exclusions>
+        </dependency>
+        <!-- lightweight sync HTTP client for the AWS SDK (instead of Apache/Netty) -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>url-connection-client</artifactId>
         </dependency>
         <!-- receipt categorization (Jev, TypeSafe AI) -->
         <dependency>
@@ -199,7 +225,9 @@
                     <execution>
                         <id>process-aot</id>
                         <configuration>
-                            <jvmArguments>-Dmontra.config-import=optional:file:./no-such-config.yml -Ddb-password=aot -Dtypesafe-api-key=aot</jvmArguments>
+                            <jvmArguments>-Dmontra.config-import=optional:file:./no-such-config.yml -Ddb-password=aot
+                                -Dtypesafe-api-key=aot
+                            </jvmArguments>
                         </configuration>
                     </execution>
                 </executions>

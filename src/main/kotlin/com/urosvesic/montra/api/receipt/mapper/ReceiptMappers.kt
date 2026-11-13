@@ -1,5 +1,6 @@
 package com.urosvesic.montra.api.receipt.mapper
 
+import com.urosvesic.montra.api.category.model.ReceiptCategory
 import com.urosvesic.montra.api.category.model.categoryLabel
 import com.urosvesic.montra.api.receipt.dto.CreatePayment
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptItem
@@ -12,8 +13,11 @@ import com.urosvesic.montra.api.receipt.model.FiscalReceipt
 import com.urosvesic.montra.api.receipt.model.Payment
 import com.urosvesic.montra.api.receipt.model.ReceiptHeader
 import com.urosvesic.montra.api.receipt.model.ReceiptItem
+import com.urosvesic.montra.api.receipt.model.ReceiptSource
+import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import com.urosvesic.montra.api.receipt.model.StoredReceipt
 import com.urosvesic.montra.api.receipt.model.StoredReceiptItem
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import java.math.RoundingMode
 
 fun CreateReceiptRequest.toFiscalReceipt(): FiscalReceipt = FiscalReceipt(
@@ -80,4 +84,31 @@ fun UpdateReceiptItem.toReceiptItem(): ReceiptItem = ReceiptItem(
     total = total ?: (quantity * unitPrice).setScale(2, RoundingMode.HALF_UP),
     taxLabel = taxLabel,
     taxRate = taxRate,
+)
+
+fun FiscalReceipt.toReceiptRow(
+    userId: String,
+    source: ReceiptSource,
+    status: ReceiptStatus,
+    category: ReceiptCategory?,
+    paymentsJson: String,
+): ReceiptRow = ReceiptRow(
+    userId = userId,
+    source = source,
+    status = status,
+    taxId = header.taxId,
+    businessName = header.businessName,
+    locationName = header.locationName,
+    address = header.address,
+    city = header.city,
+    posTime = header.posTime,
+    invoiceType = header.invoiceType,
+    transactionType = header.transactionType,
+    paymentsJson = paymentsJson,
+    invoiceNumber = header.invoiceNumber,
+    totalAmount = header.totalAmount,
+    sdcTime = header.sdcTime,
+    journal = journal,
+    verificationUrl = verificationUrl,
+    category = category,
 )

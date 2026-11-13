@@ -39,7 +39,7 @@ class ReceiptServiceTest {
         every { transactions.executeWithoutResult(any()) } answers { firstArg<Consumer<org.springframework.transaction.TransactionStatus>>().accept(mockk()) }
     }
 
-    private val service = ReceiptService(repository, ReceiptValidationService(), categorization, JsonMapper(), transactions)
+    private val service = ReceiptService(repository, ReceiptValidationService(), categorization, JsonMapper(), transactions, mockk())
 
     private val receipt = FiscalReceipt(
         header = ReceiptHeader(
@@ -69,7 +69,9 @@ class ReceiptServiceTest {
         every { repository.findIdByInvoiceNumber("u", "INV-1") } returns null
         every { categorization.categorize(any()) } throws IllegalStateException("jev down")
         every {
-            repository.insertIfAbsent("u", ReceiptSource.FRONTEND_QR, ReceiptStatus.COMPLETE, null, receipt, any())
+            repository.insertIfAbsent(
+                match { it.userId == "u" && it.source == ReceiptSource.FRONTEND_QR && it.category == null },
+            )
         } returns newId
         every { repository.insertItem(newId, 1, any()) } just runs
 

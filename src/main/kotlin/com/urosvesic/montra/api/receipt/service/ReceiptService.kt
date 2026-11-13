@@ -2,16 +2,22 @@ package com.urosvesic.montra.api.receipt.service
 
 import com.urosvesic.montra.api.category.model.ReceiptCategory
 import com.urosvesic.montra.api.category.service.ReceiptCategorizationService
+import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
+import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
 import com.urosvesic.montra.api.receipt.mapper.toJsonRows
 import com.urosvesic.montra.api.receipt.mapper.toReceiptItem
+import com.urosvesic.montra.api.receipt.mapper.toReceiptRow
+import com.urosvesic.montra.api.receipt.mapper.toFiscalReceipt
 import com.urosvesic.montra.api.receipt.model.FiscalReceipt
 import com.urosvesic.montra.api.receipt.model.ReceiptItem
 import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.StoredReceipt
 import com.urosvesic.montra.api.receipt.model.StoredReceiptItem
 import com.urosvesic.montra.api.receipt.repository.ReceiptRepository
+import com.urosvesic.montra.api.suf.client.SufClient
+import com.urosvesic.montra.api.suf.client.model.SufReceiptDTO
 import com.urosvesic.montra.api.web.NotFoundException
 import java.math.BigDecimal
 import java.net.URI
@@ -28,6 +34,7 @@ class ReceiptService(
     private val categorization: ReceiptCategorizationService,
     private val jsonMapper: JsonMapper,
     private val transactions: TransactionTemplate,
+    private val sufClient: SufClient
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -37,12 +44,12 @@ class ReceiptService(
      * transaction (no DB connection held during the HTTP call); if it fails, the receipt is
      * saved uncategorized rather than failing the user's request.
      */
-    fun createFromQr(userId: String, receipt: FiscalReceipt): CreateReceiptResponse {
-        requireSufUrl(receipt.verificationUrl)
-        receipt.header.invoiceNumber?.let { invoiceNumber ->
-            receiptRepository.findIdByInvoiceNumber(userId, invoiceNumber)?.let {
-                return CreateReceiptResponse(it, created = false)
-            }
+    fun createFromQr(userId: String, request: ImportReceiptRequest): CreateReceiptResponse {
+        requireSufUrl(request.verificationUrl)
+        val receipt = sufClient.getReceiptDetails(request.verificationUrl).toFiscalReceipt(request.verificationUrl)
+
+        receiptRepository.findIdByInvoiceNumber(userId, receipt.header.invoiceNumber)?.let {
+            return CreateReceiptResponse(it, created = false)
         }
 
         val status = validation.validate(receipt)
@@ -50,10 +57,13 @@ class ReceiptService(
         val paymentsJson = jsonMapper.writeValueAsString(receipt.header.payments.toJsonRows())
 
         return transactions.execute {
-            val newId = receiptRepository.insertIfAbsent(userId, ReceiptSource.FRONTEND_QR, status, category, receipt, paymentsJson)
+            val newId = receiptRepository.insertIfAbsent(
+                receipt.toReceiptRow(userId, ReceiptSource.FRONTEND_QR, status, category, paymentsJson),
+            )
             if (newId == null) {
                 // a concurrent request saved the same invoice first
-                val existingId = checkNotNull(receiptRepository.findIdByInvoiceNumber(userId, receipt.header.invoiceNumber!!))
+                val existingId =
+                    checkNotNull(receiptRepository.findIdByInvoiceNumber(userId, receipt.header.invoiceNumber))
                 CreateReceiptResponse(existingId, created = false)
             } else {
                 receipt.items.forEachIndexed { index, item -> receiptRepository.insertItem(newId, index + 1, item) }
@@ -69,7 +79,12 @@ class ReceiptService(
      * lines) are allowed. The status is recomputed, so a NEEDS_REVIEW receipt becomes
      * COMPLETE once its items add up to the total.
      */
-    fun update(userId: String, receiptId: UUID, totalAmount: BigDecimal, items: List<UpdateReceiptItem>): StoredReceipt {
+    fun update(
+        userId: String,
+        receiptId: UUID,
+        totalAmount: BigDecimal,
+        items: List<UpdateReceiptItem>
+    ): StoredReceipt {
         val requested = items.map { it.id to it.toReceiptItem() }
         val ids = requested.mapNotNull { it.first }
         require(ids.size == ids.toSet().size) { "Duplicate item id" }
@@ -111,11 +126,11 @@ class ReceiptService(
 
     private fun StoredReceiptItem.differsFrom(item: ReceiptItem): Boolean =
         name != item.name ||
-            quantity.compareTo(item.quantity) != 0 ||
-            unitPrice.compareTo(item.unitPrice) != 0 ||
-            total.compareTo(item.total) != 0 ||
-            taxLabel != item.taxLabel ||
-            !sameDecimal(taxRate, item.taxRate)
+                quantity.compareTo(item.quantity) != 0 ||
+                unitPrice.compareTo(item.unitPrice) != 0 ||
+                total.compareTo(item.total) != 0 ||
+                taxLabel != item.taxLabel ||
+                !sameDecimal(taxRate, item.taxRate)
 
     private fun sameDecimal(a: BigDecimal?, b: BigDecimal?): Boolean =
         if (a == null || b == null) a == b else a.compareTo(b) == 0

@@ -3,6 +3,11 @@ spring:
     name: montra-api
   main:
     banner-mode: off
+  cloud:
+    aws:
+      # skip the region provider chain (Lambda sets AWS_REGION); also used by the Parameter Store import
+      region:
+        static: ${AWS_REGION:eu-central-1}
   # Loads every parameter under the prefix as a property:
   # /montra/api/db-password -> ${db-password}, /montra/api/typesafe-api-key -> ${typesafe-api-key}
   # (overridden only by the native build's AOT step, which has no AWS access; see pom.xml)

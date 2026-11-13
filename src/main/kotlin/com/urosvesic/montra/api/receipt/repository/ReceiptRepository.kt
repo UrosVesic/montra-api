@@ -1,14 +1,12 @@
 package com.urosvesic.montra.api.receipt.repository
 
-import com.urosvesic.montra.api.category.model.ReceiptCategory
-import com.urosvesic.montra.api.receipt.model.FiscalReceipt
 import com.urosvesic.montra.api.receipt.model.Payment
 import com.urosvesic.montra.api.receipt.model.PaymentType
 import com.urosvesic.montra.api.receipt.model.ReceiptItem
-import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import com.urosvesic.montra.api.receipt.model.StoredReceipt
 import com.urosvesic.montra.api.receipt.model.StoredReceiptItem
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import java.math.BigDecimal
 import java.sql.ResultSet
 import java.time.OffsetDateTime
@@ -25,16 +23,8 @@ class ReceiptRepository(
 ) {
 
     /** Returns the new id, or null if the user already has a receipt with this invoice number. */
-    fun insertIfAbsent(
-        userId: String,
-        source: ReceiptSource,
-        status: ReceiptStatus,
-        category: ReceiptCategory?,
-        receipt: FiscalReceipt,
-        paymentsJson: String,
-    ): UUID? {
-        val h = receipt.header
-        return jdbc.sql(
+    fun insertIfAbsent(row: ReceiptRow): UUID? =
+        jdbc.sql(
             """
             insert into montra.receipts (
                 user_id, source, status, tax_id, business_name, location_name, address, city,
@@ -48,28 +38,27 @@ class ReceiptRepository(
             returning id
             """.trimIndent(),
         )
-            .param("userId", userId)
-            .param("source", source.name)
-            .param("status", status.name)
-            .param("taxId", h.taxId)
-            .param("businessName", h.businessName)
-            .param("locationName", h.locationName)
-            .param("address", h.address)
-            .param("city", h.city)
-            .param("posTime", h.posTime)
-            .param("invoiceType", h.invoiceType.name)
-            .param("transactionType", h.transactionType.name)
-            .param("payments", paymentsJson)
-            .param("invoiceNumber", h.invoiceNumber)
-            .param("totalAmount", h.totalAmount)
-            .param("sdcTime", h.sdcTime)
-            .param("journal", receipt.journal)
-            .param("verificationUrl", receipt.verificationUrl)
-            .param("category", category?.name)
+            .param("userId", row.userId)
+            .param("source", row.source.name)
+            .param("status", row.status.name)
+            .param("taxId", row.taxId)
+            .param("businessName", row.businessName)
+            .param("locationName", row.locationName)
+            .param("address", row.address)
+            .param("city", row.city)
+            .param("posTime", row.posTime)
+            .param("invoiceType", row.invoiceType.name)
+            .param("transactionType", row.transactionType.name)
+            .param("payments", row.paymentsJson)
+            .param("invoiceNumber", row.invoiceNumber)
+            .param("totalAmount", row.totalAmount)
+            .param("sdcTime", row.sdcTime)
+            .param("journal", row.journal)
+            .param("verificationUrl", row.verificationUrl)
+            .param("category", row.category?.name)
             .query { rs, _ -> rs.getObject("id", UUID::class.java) }
             .optional()
             .orElse(null)
-    }
 
     fun findIdByInvoiceNumber(userId: String, invoiceNumber: String): UUID? =
         jdbc.sql("select id from montra.receipts where user_id = :userId and invoice_number = :invoiceNumber")

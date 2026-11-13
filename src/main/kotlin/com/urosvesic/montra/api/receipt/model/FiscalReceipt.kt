@@ -26,7 +26,7 @@ data class ReceiptHeader(
     val invoiceType: InvoiceType = InvoiceType.NORMAL,
     val transactionType: TransactionType = TransactionType.SALE,
     val payments: List<Payment> = emptyList(),
-    val invoiceNumber: String?,
+    val invoiceNumber: String,
     val totalAmount: BigDecimal,
     val sdcTime: OffsetDateTime?,
 )
