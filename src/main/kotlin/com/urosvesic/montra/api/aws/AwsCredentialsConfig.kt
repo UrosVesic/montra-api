@@ -16,7 +16,6 @@ import software.amazon.awssdk.auth.credentials.EnvironmentVariableCredentialsPro
 @Configuration
 @Profile("!local")
 class AwsCredentialsConfig {
-
     @Bean
     fun awsCredentialsProvider(): AwsCredentialsProvider = EnvironmentVariableCredentialsProvider.create()
 }

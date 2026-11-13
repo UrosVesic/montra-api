@@ -2,15 +2,15 @@ package com.urosvesic.montra.api.attachment.service
 
 import com.urosvesic.montra.api.attachment.client.S3AttachmentClient
 import com.urosvesic.montra.api.attachment.config.AttachmentProperties
-import com.urosvesic.montra.api.attachment.dto.PhotoResponse
 import com.urosvesic.montra.api.attachment.dto.AttachmentUploadResponse
+import com.urosvesic.montra.api.attachment.dto.PhotoResponse
 import com.urosvesic.montra.api.attachment.repository.AttachmentRepository
 import com.urosvesic.montra.api.receipt.service.ReceiptService
 import com.urosvesic.montra.api.security.currentUserId
 import com.urosvesic.montra.api.web.NotFoundException
+import org.springframework.stereotype.Service
 import java.time.Instant
 import java.util.UUID
-import org.springframework.stereotype.Service
 
 /**
  * Two-step photo attachment for a saved receipt: presigned PUT, then confirm. The key is
@@ -23,11 +23,14 @@ class AttachmentService(
     private val s3: S3AttachmentClient,
     private val properties: AttachmentProperties,
 ) {
-
-    fun createUpload(receiptId: UUID, contentType: String): AttachmentUploadResponse {
-        val extension = requireNotNull(EXTENSIONS[contentType.lowercase()]) {
-            "contentType must be one of ${EXTENSIONS.keys}"
-        }
+    fun createUpload(
+        receiptId: UUID,
+        contentType: String,
+    ): AttachmentUploadResponse {
+        val extension =
+            requireNotNull(EXTENSIONS[contentType.lowercase()]) {
+                "contentType must be one of ${EXTENSIONS.keys}"
+            }
         val userId = currentUserId()
         receipts.requireOwned(receiptId)
         val key = "${prefix(userId, receiptId)}${UUID.randomUUID()}.$extension"
@@ -35,7 +38,10 @@ class AttachmentService(
         return AttachmentUploadResponse(url.toString(), key, expiry())
     }
 
-    fun confirm(receiptId: UUID, key: String) {
+    fun confirm(
+        receiptId: UUID,
+        key: String,
+    ) {
         val userId = currentUserId()
         receipts.requireOwned(receiptId)
         require(key.startsWith(prefix(userId, receiptId)) && !key.contains("..")) { "Key does not belong to this receipt" }
@@ -52,7 +58,10 @@ class AttachmentService(
         return PhotoResponse(s3.presignGet(file.bucket, file.s3Key).toString(), file.contentType, expiry())
     }
 
-    private fun prefix(userId: String, receiptId: UUID) = "attachments/$userId/$receiptId/"
+    private fun prefix(
+        userId: String,
+        receiptId: UUID,
+    ) = "attachments/$userId/$receiptId/"
 
     private fun expiry(): Instant = Instant.now().plus(properties.urlTtl)
 

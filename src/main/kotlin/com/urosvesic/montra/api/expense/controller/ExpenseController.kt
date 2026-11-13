@@ -17,15 +17,20 @@ import org.springframework.web.bind.annotation.RestController
  */
 @RestController
 @RequestMapping("/expenses")
-class ExpenseController(private val expenses: ExpenseService) {
-
+class ExpenseController(
+    private val expenses: ExpenseService,
+) {
     @GetMapping("/category")
-    fun byCategory(@RequestParam month: String, @RequestParam(required = false) tz: String?): List<GroupedExpensesResponse> =
-        expenses.totalsByGroup(ExpenseGrouping.CATEGORY, month, tz)
+    fun byCategory(
+        @RequestParam month: String,
+        @RequestParam(required = false) tz: String?,
+    ): List<GroupedExpensesResponse> = expenses.totalsByGroup(ExpenseGrouping.CATEGORY, month, tz)
 
     @GetMapping("/merchant")
-    fun byMerchant(@RequestParam month: String, @RequestParam(required = false) tz: String?): List<GroupedExpensesResponse> =
-        expenses.totalsByGroup(ExpenseGrouping.MERCHANT, month, tz)
+    fun byMerchant(
+        @RequestParam month: String,
+        @RequestParam(required = false) tz: String?,
+    ): List<GroupedExpensesResponse> = expenses.totalsByGroup(ExpenseGrouping.MERCHANT, month, tz)
 
     @GetMapping("/category/receipts")
     fun receiptsInCategory(

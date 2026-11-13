@@ -7,10 +7,9 @@ import com.urosvesic.montra.api.expense.service.ExpenseService
 import com.urosvesic.montra.api.security.SecurityConfig
 import com.urosvesic.montra.api.security.asUser
 import com.urosvesic.montra.api.web.ApiExceptionHandler
-import java.math.BigDecimal
-import org.junit.jupiter.api.Test
 import io.mockk.every
 import io.mockk.mockk
+import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
@@ -20,11 +19,11 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.math.BigDecimal
 
 @WebMvcTest(ExpenseController::class)
 @Import(SecurityConfig::class, ApiExceptionHandler::class, ExpenseControllerTest.Mocks::class)
 class ExpenseControllerTest {
-
     @TestConfiguration
     class Mocks {
         @Bean
@@ -45,7 +44,8 @@ class ExpenseControllerTest {
                 GroupedExpensesResponse("FUEL_TRANSPORT", "Fuel & transport", BigDecimal("100"), BigDecimal("25.00"), 1),
             )
 
-        mvc.perform(get("/expenses/category").param("month", "2026-11").asUser("user-a"))
+        mvc
+            .perform(get("/expenses/category").param("month", "2026-11").asUser("user-a"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$[0].group").value("GROCERIES"))
             .andExpect(jsonPath("$[0].label").value("Groceries"))
@@ -58,7 +58,8 @@ class ExpenseControllerTest {
         every { expenses.totalsByGroup(ExpenseGrouping.MERCHANT, "11-2026", null) } throws
             IllegalArgumentException("month must be YYYY-MM")
 
-        mvc.perform(get("/expenses/merchant").param("month", "11-2026").asUser("user-a"))
+        mvc
+            .perform(get("/expenses/merchant").param("month", "11-2026").asUser("user-a"))
             .andExpect(status().isBadRequest)
     }
 
@@ -68,7 +69,8 @@ class ExpenseControllerTest {
         every { expenses.receiptsInGroup(ExpenseGrouping.MERCHANT, merchant, "2026-10", null) } returns
             ReceiptsByGroupResponse(merchant, merchant, BigDecimal.ZERO, emptyList())
 
-        mvc.perform(get("/expenses/merchant/receipts").param("month", "2026-10").param("name", merchant).asUser("user-a"))
+        mvc
+            .perform(get("/expenses/merchant/receipts").param("month", "2026-10").param("name", merchant).asUser("user-a"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.group").value(merchant))
             .andExpect(jsonPath("$.label").value(merchant))

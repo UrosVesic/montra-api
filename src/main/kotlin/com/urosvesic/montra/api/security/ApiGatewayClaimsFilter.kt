@@ -15,13 +15,17 @@ import org.springframework.web.filter.OncePerRequestFilter
  * Without claims (direct invoke, no authorizer) the request stays anonymous -> 401.
  */
 class ApiGatewayClaimsFilter : OncePerRequestFilter() {
-
-    override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
-        val claims = (request.getAttribute(RequestReader.HTTP_API_CONTEXT_PROPERTY) as? HttpApiV2ProxyRequestContext)
-            ?.authorizer
-            ?.takeIf { it.isJwt }
-            ?.jwtAuthorizer
-            ?.claims
+    override fun doFilterInternal(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        chain: FilterChain,
+    ) {
+        val claims =
+            (request.getAttribute(RequestReader.HTTP_API_CONTEXT_PROPERTY) as? HttpApiV2ProxyRequestContext)
+                ?.authorizer
+                ?.takeIf { it.isJwt }
+                ?.jwtAuthorizer
+                ?.claims
         val userId = claims?.get("sub")
         if (!userId.isNullOrBlank()) {
             val user = CurrentUser(userId, claims["email"])

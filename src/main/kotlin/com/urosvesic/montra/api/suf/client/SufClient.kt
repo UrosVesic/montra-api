@@ -15,9 +15,8 @@ import java.net.URI
 @Component
 class SufClient(
     @Qualifier(SufClientConfig.SUF_REST_CLIENT_BEAN_NAME)
-    private val restClient: RestClient
+    private val restClient: RestClient,
 ) {
-
     companion object {
         private val SPECIFICATIONS_URI = URI.create("https://suf.purs.gov.rs/specifications")
         private val TOKEN_REGEX = Regex("""viewModel\.Token\('([^']*)'\)""")
@@ -25,7 +24,8 @@ class SufClient(
     }
 
     fun getReceiptDetails(verificationUrl: String) =
-        restClient.get()
+        restClient
+            .get()
             .uri(URI.create(verificationUrl))
             .accept(MediaType.APPLICATION_JSON)
             .retrieve()
@@ -43,30 +43,40 @@ class SufClient(
      * The invoice number is read from the same page, so this doesn't depend on [getReceiptDetails]
      * and both can run concurrently.
      */
-    fun getReceiptItems(invoiceNumber: String, token: String): List<SufItem> {
-        val form = LinkedMultiValueMap<String, String>().apply {
-            add("invoiceNumber", invoiceNumber)
-            add("token", token)
-        }
-        val response = restClient.post()
-            .uri(SPECIFICATIONS_URI)
-            .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-            .accept(MediaType.APPLICATION_JSON)
-            .body(form)
-            .retrieve()
-            .body<SufSpecificationsDTO>()!!
+    fun getReceiptItems(
+        invoiceNumber: String,
+        token: String,
+    ): List<SufItem> {
+        val form =
+            LinkedMultiValueMap<String, String>().apply {
+                add("invoiceNumber", invoiceNumber)
+                add("token", token)
+            }
+        val response =
+            restClient
+                .post()
+                .uri(SPECIFICATIONS_URI)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .accept(MediaType.APPLICATION_JSON)
+                .body(form)
+                .retrieve()
+                .body<SufSpecificationsDTO>()!!
         check(response.success) { "SUF /specifications failed for invoice $invoiceNumber" }
         return response.items
     }
 
     private fun getVerificationPage(verificationUrl: String): String =
-        restClient.get()
+        restClient
+            .get()
             .uri(URI.create(verificationUrl))
             .accept(MediaType.TEXT_HTML)
             .retrieve()
             .body<String>()!!
 
-    private fun String.extract(regex: Regex, what: String): String =
+    private fun String.extract(
+        regex: Regex,
+        what: String,
+    ): String =
         regex.find(this)?.groupValues?.get(1)
             ?: throw IllegalStateException("SUF verification page has no $what")
 }

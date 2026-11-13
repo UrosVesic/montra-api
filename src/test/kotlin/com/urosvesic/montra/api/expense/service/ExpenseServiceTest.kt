@@ -1,27 +1,27 @@
 package com.urosvesic.montra.api.expense.service
 
-import com.urosvesic.montra.api.signInAs
-import com.urosvesic.montra.api.signOut
 import com.urosvesic.montra.api.expense.model.ExpenseGrouping
 import com.urosvesic.montra.api.expense.model.Period
 import com.urosvesic.montra.api.expense.repository.ExpenseRepository
 import com.urosvesic.montra.api.receipt.service.ReceiptService
+import com.urosvesic.montra.api.signInAs
+import com.urosvesic.montra.api.signOut
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import java.time.OffsetDateTime
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.assertThrows
+import java.time.OffsetDateTime
 
 class ExpenseServiceTest {
-
     private val period = slot<Period>()
-    private val repository = mockk<ExpenseRepository> {
-        every { totalsByGroup(any(), any(), capture(period)) } returns emptyList()
-    }
+    private val repository =
+        mockk<ExpenseRepository> {
+            every { totalsByGroup(any(), any(), capture(period)) } returns emptyList()
+        }
     private val service = ExpenseService(repository, mockk<ReceiptService>())
 
     private fun periodFor(tz: String?): Period {
@@ -33,7 +33,9 @@ class ExpenseServiceTest {
     fun signIn() = signInAs("u")
 
     @AfterEach
-    fun signOut() = com.urosvesic.montra.api.signOut()
+    fun signOut() =
+        com.urosvesic.montra.api
+            .signOut()
 
     @Test
     fun `defaults to UTC`() {

@@ -12,18 +12,24 @@ import org.springframework.stereotype.Service
  * answer (low confidence) becomes OTHER. Jev errors are thrown (the caller retries via SQS).
  */
 @Service
-class ReceiptCategorizationService(private val jev: JevCategoryClient) {
-
+class ReceiptCategorizationService(
+    private val jev: JevCategoryClient,
+) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun categorize(receipt: FiscalReceipt): ReceiptCategory {
         val answer = jev.categorize(receipt.toCategorizationState())
-        val category = ReceiptCategory.entries.firstOrNull { it.name == answer.value() }
-            ?.takeIf { answer.confidence() >= MIN_CONFIDENCE }
-            ?: ReceiptCategory.OTHER
+        val category =
+            ReceiptCategory.entries
+                .firstOrNull { it.name == answer.value() }
+                ?.takeIf { answer.confidence() >= MIN_CONFIDENCE }
+                ?: ReceiptCategory.OTHER
         log.info(
             "Category merchant={} answer={} confidence={} category={}",
-            receipt.header.businessName, answer.value(), answer.confidence(), category,
+            receipt.header.businessName,
+            answer.value(),
+            answer.confidence(),
+            category,
         )
         return category
     }

@@ -1,7 +1,7 @@
 package com.urosvesic.montra.api.attachment.config
 
-import java.time.Duration
 import org.springframework.boot.context.properties.ConfigurationProperties
+import java.time.Duration
 
 /** Attachments live in the receipts bucket under attachments/ (no S3 event for that prefix). */
 @ConfigurationProperties("montra.attachments")

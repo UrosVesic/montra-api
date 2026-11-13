@@ -236,6 +236,20 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- `./mvnw ktlint:check` / `./mvnw ktlint:format`; check also runs in `verify` -->
+            <plugin>
+                <groupId>com.github.gantsign.maven</groupId>
+                <artifactId>ktlint-maven-plugin</artifactId>
+                <version>3.7.1</version>
+                <executions>
+                    <execution>
+                        <id>ktlint-check</id>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- `mvn -Pnative native:compile` (parent's native profile runs process-aot);
                  run inside the linux/arm64 GraalVM container, see build-native.sh -->
             <plugin>

@@ -19,7 +19,6 @@ class SufClientConfig(
     private val restClientBuilder: RestClient.Builder,
     private val properties: SufRequestProperties,
 ) {
-
     companion object {
         const val SUF_REST_CLIENT_BEAN_NAME = "sufRestClient"
     }
@@ -27,12 +26,15 @@ class SufClientConfig(
     @Bean
     @Qualifier(SUF_REST_CLIENT_BEAN_NAME)
     fun sufRestClient(): RestClient {
-        val httpClient = HttpClient.newBuilder()
-            .connectTimeout(properties.connectTimeout)
-            .build()
-        val requestFactory = JdkClientHttpRequestFactory(httpClient).apply {
-            setReadTimeout(properties.readTimeout)
-        }
+        val httpClient =
+            HttpClient
+                .newBuilder()
+                .connectTimeout(properties.connectTimeout)
+                .build()
+        val requestFactory =
+            JdkClientHttpRequestFactory(httpClient).apply {
+                setReadTimeout(properties.readTimeout)
+            }
         return restClientBuilder
 //            .baseUrl("https://suf.purs.gov.rs")
             .requestFactory(requestFactory)

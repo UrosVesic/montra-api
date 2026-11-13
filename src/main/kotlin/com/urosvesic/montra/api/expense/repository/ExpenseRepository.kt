@@ -17,36 +17,44 @@ class ExpenseRepository(
     private val jdbc: JdbcClient,
     private val receipts: ReceiptRepository,
 ) {
-
-    fun totalsByGroup(userId: String, grouping: ExpenseGrouping, period: Period): List<ExpenseGroupTotal> =
-        jdbc.sql(
-            """
-            select ${grouping.sqlKey} as grp,
-                   sum($SIGNED_AMOUNT) as total,
-                   count(*) as receipts
-            from montra.receipts r
-            where $USER_AND_PERIOD
-            group by grp
-            order by total desc
-            """.trimIndent(),
-        )
-            .param("userId", userId)
+    fun totalsByGroup(
+        userId: String,
+        grouping: ExpenseGrouping,
+        period: Period,
+    ): List<ExpenseGroupTotal> =
+        jdbc
+            .sql(
+                """
+                select ${grouping.sqlKey} as grp,
+                       sum($SIGNED_AMOUNT) as total,
+                       count(*) as receipts
+                from montra.receipts r
+                where $USER_AND_PERIOD
+                group by grp
+                order by total desc
+                """.trimIndent(),
+            ).param("userId", userId)
             .param("from", period.from)
             .param("to", period.to)
             .query { rs, _ -> ExpenseGroupTotal(rs.getString("grp"), rs.getBigDecimal("total"), rs.getInt("receipts")) }
             .list()
 
     /** The group's receipts in the period, newest first. */
-    fun findReceipts(userId: String, grouping: ExpenseGrouping, group: String, period: Period): List<ReceiptWithPhoto> =
-        jdbc.sql(
-            """
-            select ${ReceiptRepository.COLUMNS}
-            from montra.receipts r
-            where $USER_AND_PERIOD and ${grouping.sqlKey} = :group
-            order by $PURCHASE_TIME desc
-            """.trimIndent(),
-        )
-            .param("userId", userId)
+    fun findReceipts(
+        userId: String,
+        grouping: ExpenseGrouping,
+        group: String,
+        period: Period,
+    ): List<ReceiptWithPhoto> =
+        jdbc
+            .sql(
+                """
+                select ${ReceiptRepository.COLUMNS}
+                from montra.receipts r
+                where $USER_AND_PERIOD and ${grouping.sqlKey} = :group
+                order by $PURCHASE_TIME desc
+                """.trimIndent(),
+            ).param("userId", userId)
             .param("from", period.from)
             .param("to", period.to)
             .param("group", group)

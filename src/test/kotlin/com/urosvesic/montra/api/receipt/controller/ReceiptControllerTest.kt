@@ -1,10 +1,8 @@
 package com.urosvesic.montra.api.receipt.controller
 
-import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
+import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
-import java.math.BigDecimal
-import java.time.OffsetDateTime
 import com.urosvesic.montra.api.receipt.service.ReceiptService
 import com.urosvesic.montra.api.security.SecurityConfig
 import com.urosvesic.montra.api.security.asUser
@@ -14,7 +12,6 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -30,11 +27,13 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.math.BigDecimal
+import java.time.OffsetDateTime
+import java.util.UUID
 
 @WebMvcTest(ReceiptController::class)
 @Import(SecurityConfig::class, ApiExceptionHandler::class, ReceiptControllerTest.Mocks::class)
 class ReceiptControllerTest {
-
     @TestConfiguration
     class Mocks {
         @Bean
@@ -71,7 +70,8 @@ class ReceiptControllerTest {
         val saved = slot<ImportReceiptRequest>()
         every { receipts.createFromQr(capture(saved)) } returns CreateReceiptResponse(id, created = true)
 
-        mvc.perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
+        mvc
+            .perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.receiptId").value(id.toString()))
 
@@ -82,35 +82,53 @@ class ReceiptControllerTest {
     fun `duplicate receipt returns 200`() {
         every { receipts.createFromQr(any()) } returns CreateReceiptResponse(UUID.randomUUID(), created = false)
 
-        mvc.perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
+        mvc
+            .perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.created").value(false))
     }
 
     @Test
     fun `missing verification url is a bad request`() {
-        mvc.perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc
+            .perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isBadRequest)
     }
 
     @Test
     fun `update accepts negative discount lines`() {
         val id = UUID.randomUUID()
-        val stored = ReceiptResponse(
-            id = id, source = "OCR_LLM", status = "COMPLETE", category = null, categoryLabel = null,
-            merchant = "Maxi", location = null, address = null, city = null, purchasedAt = OffsetDateTime.now(),
-            transactionType = "SALE", payments = emptyList(), invoiceNumber = "INV-2", totalAmount = BigDecimal("700"),
-            verificationUrl = null, hasPhoto = false, items = emptyList(),
-        )
+        val stored =
+            ReceiptResponse(
+                id = id,
+                source = "OCR_LLM",
+                status = "COMPLETE",
+                category = null,
+                categoryLabel = null,
+                merchant = "Maxi",
+                location = null,
+                address = null,
+                city = null,
+                purchasedAt = OffsetDateTime.now(),
+                transactionType = "SALE",
+                payments = emptyList(),
+                invoiceNumber = "INV-2",
+                totalAmount = BigDecimal("700"),
+                verificationUrl = null,
+                hasPhoto = false,
+                items = emptyList(),
+            )
         every { receipts.update(id, match { it.totalAmount.compareTo(BigDecimal("700")) == 0 && it.items.size == 2 }) } returns stored
-        val update = """
+        val update =
+            """
             {"totalAmount": 700, "items": [
               {"name": "Milk", "quantity": 1, "unitPrice": 1000},
               {"name": "Sale", "quantity": 1, "unitPrice": -300}
             ]}
-        """.trimIndent()
+            """.trimIndent()
 
-        mvc.perform(put("/receipts/$id").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
+        mvc
+            .perform(put("/receipts/$id").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("COMPLETE"))
     }
@@ -119,7 +137,8 @@ class ReceiptControllerTest {
     fun `update rejects zero quantity`() {
         val update = """{"totalAmount": 10, "items": [{"name": "X", "quantity": 0, "unitPrice": 10}]}"""
 
-        mvc.perform(put("/receipts/${UUID.randomUUID()}").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
+        mvc
+            .perform(put("/receipts/${UUID.randomUUID()}").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
             .andExpect(status().isBadRequest)
     }
 }

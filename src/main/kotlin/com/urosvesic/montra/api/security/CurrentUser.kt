@@ -4,7 +4,10 @@ import org.springframework.security.authentication.AuthenticationCredentialsNotF
 import org.springframework.security.core.context.SecurityContextHolder
 
 /** The signed-in Cognito user, from the JWT claims API Gateway already validated. */
-data class CurrentUser(val userId: String, val email: String?)
+data class CurrentUser(
+    val userId: String,
+    val email: String?,
+)
 
 /** The user of the current request; for services, so controllers don't have to pass it down. */
 fun currentUser(): CurrentUser =

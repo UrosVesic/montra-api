@@ -29,7 +29,14 @@ class SufReceiptDTOTest {
         assertEquals(true, dto.isValid)
         assertEquals("UF2KCYLT-372A5WO0-7776377", dto.invoiceResult.invoiceNumber)
         assertEquals(Instant.parse("2026-11-05T19:13:30.765Z"), dto.invoiceResult.sdcTime)
-        assertEquals(0, BigDecimal("149.4").compareTo(dto.invoiceRequest.payments.single().amount))
+        assertEquals(
+            0,
+            BigDecimal("149.4").compareTo(
+                dto.invoiceRequest.payments
+                    .single()
+                    .amount,
+            ),
+        )
         assertNull(dto.invoiceRequest.buyer)
     }
 }

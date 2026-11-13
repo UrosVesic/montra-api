@@ -17,41 +17,48 @@ import java.time.ZoneOffset
  * Unknown invoice/transaction codes fail the import (a refund saved as a sale would count as
  * an expense); an unknown payment code falls back to [PaymentType.OTHER].
  */
-fun SufReceiptDTO.toFiscalReceipt(verificationUrl: String, items: List<SufItem>): FiscalReceipt = FiscalReceipt(
-    header = ReceiptHeader(
-        taxId = invoiceRequest.taxId.trim(),
-        businessName = invoiceRequest.businessName.trim(),
-        locationName = invoiceRequest.locationName?.trim(),
-        address = invoiceRequest.address?.trim(),
-        city = invoiceRequest.city?.trim(),
-        posTime = invoiceRequest.posTime,
-        invoiceType = sufCode<InvoiceType>(invoiceRequest.invoiceType, "invoiceType"),
-        transactionType = sufCode<TransactionType>(invoiceRequest.transactionType, "transactionType"),
-        payments = invoiceRequest.payments.map { it.toPayment() },
-        invoiceNumber = invoiceResult.invoiceNumber.trim(),
-        totalAmount = invoiceResult.totalAmount,
-        sdcTime = invoiceResult.sdcTime.atOffset(ZoneOffset.UTC),
-    ),
-    items = items.map { it.toReceiptItem() },
-    journal = null,
-    verificationUrl = verificationUrl,
-)
+fun SufReceiptDTO.toFiscalReceipt(
+    verificationUrl: String,
+    items: List<SufItem>,
+): FiscalReceipt =
+    FiscalReceipt(
+        header =
+            ReceiptHeader(
+                taxId = invoiceRequest.taxId.trim(),
+                businessName = invoiceRequest.businessName.trim(),
+                locationName = invoiceRequest.locationName?.trim(),
+                address = invoiceRequest.address?.trim(),
+                city = invoiceRequest.city?.trim(),
+                posTime = invoiceRequest.posTime,
+                invoiceType = sufCode<InvoiceType>(invoiceRequest.invoiceType, "invoiceType"),
+                transactionType = sufCode<TransactionType>(invoiceRequest.transactionType, "transactionType"),
+                payments = invoiceRequest.payments.map { it.toPayment() },
+                invoiceNumber = invoiceResult.invoiceNumber.trim(),
+                totalAmount = invoiceResult.totalAmount,
+                sdcTime = invoiceResult.sdcTime.atOffset(ZoneOffset.UTC),
+            ),
+        items = items.map { it.toReceiptItem() },
+        journal = null,
+        verificationUrl = verificationUrl,
+    )
 
-fun SufItem.toReceiptItem(): ReceiptItem = ReceiptItem(
-    name = name.trim(),
-    gtin = gtin?.trim()?.ifEmpty { null },
-    quantity = quantity,
-    unitPrice = unitPrice,
-    total = total,
-    taxLabel = label,
-    taxRate = labelRate,
-    taxBaseAmount = taxBaseAmount,
-    vatAmount = vatAmount,
-)
+fun SufItem.toReceiptItem(): ReceiptItem =
+    ReceiptItem(
+        name = name.trim(),
+        gtin = gtin?.trim()?.ifEmpty { null },
+        quantity = quantity,
+        unitPrice = unitPrice,
+        total = total,
+        taxLabel = label,
+        taxRate = labelRate,
+        taxBaseAmount = taxBaseAmount,
+        vatAmount = vatAmount,
+    )
 
-fun SufPayment.toPayment(): Payment =
-    Payment(PaymentType.entries.getOrNull(paymentType) ?: PaymentType.OTHER, amount)
+fun SufPayment.toPayment(): Payment = Payment(PaymentType.entries.getOrNull(paymentType) ?: PaymentType.OTHER, amount)
 
 /** SUF codes are the enum ordinals (see the enums in FiscalReceipt.kt). */
-private inline fun <reified E : Enum<E>> sufCode(code: Int, field: String): E =
-    enumValues<E>().getOrNull(code) ?: throw IllegalArgumentException("Unknown SUF $field code: $code")
+private inline fun <reified E : Enum<E>> sufCode(
+    code: Int,
+    field: String,
+): E = enumValues<E>().getOrNull(code) ?: throw IllegalArgumentException("Unknown SUF $field code: $code")

@@ -25,7 +25,10 @@ data class ReceiptResponse(
     val items: List<ReceiptItemResponse>,
 )
 
-data class PaymentResponse(val type: String, val amount: BigDecimal)
+data class PaymentResponse(
+    val type: String,
+    val amount: BigDecimal,
+)
 
 data class ReceiptItemResponse(
     val id: UUID,

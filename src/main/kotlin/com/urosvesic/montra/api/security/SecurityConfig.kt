@@ -12,7 +12,6 @@ import org.springframework.security.web.authentication.preauth.AbstractPreAuthen
 
 @Configuration
 class SecurityConfig {
-
     /** true only in the `local` profile (application-local.yml): trust the X-User-Id header. */
     @Bean
     fun securityFilterChain(
@@ -32,7 +31,6 @@ class SecurityConfig {
                 // error forwards (DispatcherType.ERROR) must render the real status, not a 401
                 it.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 it.anyRequest().authenticated()
-            }
-            .exceptionHandling { it.authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)) }
+            }.exceptionHandling { it.authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)) }
             .build()
 }

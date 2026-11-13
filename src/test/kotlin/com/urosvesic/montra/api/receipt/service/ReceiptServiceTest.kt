@@ -1,7 +1,5 @@
 package com.urosvesic.montra.api.receipt.service
 
-import com.urosvesic.montra.api.signInAs
-import com.urosvesic.montra.api.signOut
 import com.urosvesic.montra.api.category.service.ReceiptCategorizationService
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
@@ -12,6 +10,8 @@ import com.urosvesic.montra.api.receipt.repository.ReceiptRepository
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptUpsertResult
+import com.urosvesic.montra.api.signInAs
+import com.urosvesic.montra.api.signOut
 import com.urosvesic.montra.api.suf.client.SufClient
 import com.urosvesic.montra.api.suf.client.model.SufInvoiceRequest
 import com.urosvesic.montra.api.suf.client.model.SufInvoiceResult
@@ -23,63 +23,103 @@ import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.slot
 import io.mockk.verify
-import java.math.BigDecimal
-import java.time.Instant
-import java.util.Optional
-import java.util.UUID
-import java.util.function.Consumer
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
+import java.math.BigDecimal
+import java.time.Instant
+import java.util.Optional
+import java.util.UUID
+import java.util.function.Consumer
 
 class ReceiptServiceTest {
-
     private val repository = mockk<ReceiptRepository>()
     private val categorization = mockk<ReceiptCategorizationService>()
     private val sufClient = mockk<SufClient>()
-    private val transactions = mockk<TransactionTemplate>().also { tx ->
-        every { tx.execute(any<TransactionCallback<Any>>()) } answers { firstArg<TransactionCallback<Any>>().doInTransaction(mockk()) }
-        every { tx.executeWithoutResult(any()) } answers { firstArg<Consumer<TransactionStatus>>().accept(mockk()) }
-    }
+    private val transactions =
+        mockk<TransactionTemplate>().also { tx ->
+            every { tx.execute(any<TransactionCallback<Any>>()) } answers { firstArg<TransactionCallback<Any>>().doInTransaction(mockk()) }
+            every { tx.executeWithoutResult(any()) } answers { firstArg<Consumer<TransactionStatus>>().accept(mockk()) }
+        }
 
-    private val service = ReceiptService(
-        repository, ReceiptValidationService(), categorization, transactions, sufClient,
-    )
+    private val service =
+        ReceiptService(
+            repository,
+            ReceiptValidationService(),
+            categorization,
+            transactions,
+            sufClient,
+        )
 
     private val url = "https://suf.purs.gov.rs/v/?vl=abc"
 
-    private val sufReceipt = SufReceiptDTO(
-        invoiceRequest = SufInvoiceRequest(
-            posTime = null, taxId = "110976122", businessName = "Wolt", locationName = null, address = null,
-            city = null, administrativeUnit = null, buyer = null, buyerCostCenter = null, cashier = null,
-            requestedBy = null, referentDocumentNumber = null, invoiceType = 0, transactionType = 0,
-        ),
-        invoiceResult = SufInvoiceResult(
-            totalAmount = BigDecimal("100"), transactionTypeCounter = null, totalCounter = null,
-            invoiceCounterExtension = null, invoiceNumber = "INV-1", signedBy = null,
-            sdcTime = Instant.parse("2026-11-05T19:13:30Z"),
-        ),
-        isValid = true,
-    )
+    private val sufReceipt =
+        SufReceiptDTO(
+            invoiceRequest =
+                SufInvoiceRequest(
+                    posTime = null,
+                    taxId = "110976122",
+                    businessName = "Wolt",
+                    locationName = null,
+                    address = null,
+                    city = null,
+                    administrativeUnit = null,
+                    buyer = null,
+                    buyerCostCenter = null,
+                    cashier = null,
+                    requestedBy = null,
+                    referentDocumentNumber = null,
+                    invoiceType = 0,
+                    transactionType = 0,
+                ),
+            invoiceResult =
+                SufInvoiceResult(
+                    totalAmount = BigDecimal("100"),
+                    transactionTypeCounter = null,
+                    totalCounter = null,
+                    invoiceCounterExtension = null,
+                    invoiceNumber = "INV-1",
+                    signedBy = null,
+                    sdcTime = Instant.parse("2026-11-05T19:13:30Z"),
+                ),
+            isValid = true,
+        )
 
-    private fun item(lineNo: Int, name: String, quantity: String, unitPrice: String, total: String) = ReceiptItemRow(
-        id = UUID.randomUUID(), receiptId = UUID.randomUUID(), lineNo = lineNo, name = name, gtin = null,
-        quantity = BigDecimal(quantity), unitPrice = BigDecimal(unitPrice), total = BigDecimal(total),
-        taxLabel = null, taxRate = null, taxBaseAmount = null, vatAmount = null,
+    private fun item(
+        lineNo: Int,
+        name: String,
+        quantity: String,
+        unitPrice: String,
+        total: String,
+    ) = ReceiptItemRow(
+        id = UUID.randomUUID(),
+        receiptId = UUID.randomUUID(),
+        lineNo = lineNo,
+        name = name,
+        gtin = null,
+        quantity = BigDecimal(quantity),
+        unitPrice = BigDecimal(unitPrice),
+        total = BigDecimal(total),
+        taxLabel = null,
+        taxRate = null,
+        taxBaseAmount = null,
+        vatAmount = null,
     )
 
     @BeforeEach
     fun signIn() = signInAs("u")
 
     @AfterEach
-    fun signOut() = com.urosvesic.montra.api.signOut()
+    fun signOut() =
+        com.urosvesic.montra.api
+            .signOut()
 
     @Test
     fun `already saved invoice is returned without inserting again`() {
@@ -143,12 +183,19 @@ class ReceiptServiceTest {
         every { repository.findByIds("u", listOf(id)) } returns emptyList()
         every { repository.findItems(emptyList()) } returns emptyMap()
 
-        assertThrows<NotFoundException> { // get() after the update; findByIds is stubbed empty
-            service.update(id, UpdateReceiptRequest(BigDecimal("800"), listOf(
-                UpdateReceiptItem(unchanged.id, "Milk", BigDecimal("2"), BigDecimal("500")),
-                UpdateReceiptItem(edited.id, "Bread", BigDecimal.ONE, BigDecimal("100")),
-                UpdateReceiptItem(null, "Sale", BigDecimal.ONE, BigDecimal("-300")),
-            )))
+        assertThrows<NotFoundException> {
+            // get() after the update; findByIds is stubbed empty
+            service.update(
+                id,
+                UpdateReceiptRequest(
+                    BigDecimal("800"),
+                    listOf(
+                        UpdateReceiptItem(unchanged.id, "Milk", BigDecimal("2"), BigDecimal("500")),
+                        UpdateReceiptItem(edited.id, "Bread", BigDecimal.ONE, BigDecimal("100")),
+                        UpdateReceiptItem(null, "Sale", BigDecimal.ONE, BigDecimal("-300")),
+                    ),
+                ),
+            )
         }
 
         verify(exactly = 0) { repository.updateItem(match { it.id == unchanged.id }) }
@@ -165,7 +212,10 @@ class ReceiptServiceTest {
         every { repository.findItems(listOf(id)) } returns emptyMap()
 
         assertThrows<IllegalArgumentException> {
-            service.update(id, UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(UUID.randomUUID(), "X", BigDecimal.ONE, BigDecimal("10")))))
+            service.update(
+                id,
+                UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(UUID.randomUUID(), "X", BigDecimal.ONE, BigDecimal("10")))),
+            )
         }
         verify(exactly = 0) { repository.updateTotalAndStatus(any(), any(), any()) }
     }
@@ -176,7 +226,10 @@ class ReceiptServiceTest {
         every { repository.lockForUser("u", id) } returns false
 
         assertThrows<NotFoundException> {
-            service.update(id, UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(null, "X", BigDecimal.ONE, BigDecimal("10")))))
+            service.update(
+                id,
+                UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(null, "X", BigDecimal.ONE, BigDecimal("10")))),
+            )
         }
         verify(exactly = 0) { repository.deleteItems(any(), any()) }
     }

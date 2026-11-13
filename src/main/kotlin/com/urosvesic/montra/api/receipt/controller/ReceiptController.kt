@@ -8,7 +8,6 @@ import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
 import com.urosvesic.montra.api.receipt.mapper.toResponseEntity
 import com.urosvesic.montra.api.receipt.service.ReceiptService
 import jakarta.validation.Valid
-import java.util.UUID
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -17,11 +16,13 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import java.util.UUID
 
 @RestController
 @RequestMapping("/receipts")
-class ReceiptController(private val receiptService: ReceiptService) {
-
+class ReceiptController(
+    private val receiptService: ReceiptService,
+) {
     /** 201 for a new receipt, 200 when the invoice was already saved. */
     @PostMapping
     fun create(
@@ -29,8 +30,9 @@ class ReceiptController(private val receiptService: ReceiptService) {
     ): ResponseEntity<CreateReceiptResponse> = receiptService.createFromQr(request).toResponseEntity()
 
     @GetMapping("/{id}")
-    fun get(@PathVariable id: UUID): ReceiptResponse =
-        receiptService.get(id)
+    fun get(
+        @PathVariable id: UUID,
+    ): ReceiptResponse = receiptService.get(id)
 
     /** Replaces total and items; returns the updated receipt with its recomputed status. */
     @PutMapping("/{id}")

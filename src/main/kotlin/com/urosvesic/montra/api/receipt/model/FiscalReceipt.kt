@@ -31,7 +31,10 @@ data class ReceiptHeader(
     val sdcTime: OffsetDateTime?,
 )
 
-data class Payment(val type: PaymentType, val amount: BigDecimal)
+data class Payment(
+    val type: PaymentType,
+    val amount: BigDecimal,
+)
 
 /** /specifications item */
 data class ReceiptItem(
@@ -47,7 +50,10 @@ data class ReceiptItem(
 )
 
 /** created = false when the receipt already existed (same user + invoice number). */
-data class SavedReceipt(val id: java.util.UUID, val created: Boolean)
+data class SavedReceipt(
+    val id: java.util.UUID,
+    val created: Boolean,
+)
 
 // SUF numeric codes -> readable names (ordinal == SUF code)
 enum class InvoiceType { NORMAL, PROFORMA, COPY, TRAINING, ADVANCE }

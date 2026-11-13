@@ -5,11 +5,18 @@ package com.urosvesic.montra.api.category.model
  * receipts can come from any country and be in any language, so descriptions name kinds of
  * shops and goods rather than specific local chains.
  */
+
 /** [label] is the display name sent to the frontend. */
-enum class ReceiptCategory(val label: String, val description: String) {
+enum class ReceiptCategory(
+    val label: String,
+    val description: String,
+) {
     GROCERIES("Groceries", "Supermarkets, grocery stores, bakeries, butchers, food markets"),
     RESTAURANTS_FOOD_DELIVERY("Restaurants & delivery", "Restaurants, cafes, bars, fast food, food delivery apps"),
-    FUEL_TRANSPORT("Fuel & transport", "Fuel and charging stations, parking, tolls, taxi and ride hailing, public transport, flights, car service"),
+    FUEL_TRANSPORT(
+        "Fuel & transport",
+        "Fuel and charging stations, parking, tolls, taxi and ride hailing, public transport, flights, car service",
+    ),
     HOUSEHOLD("Household", "Home and garden, furniture, cleaning supplies, hardware and DIY stores"),
     HEALTH_PHARMACY("Health & pharmacy", "Pharmacies, medicines, doctors, labs, dentists, opticians"),
     PERSONAL_CARE("Personal care", "Drugstores, cosmetics, hairdressers, beauty salons"),
@@ -22,8 +29,9 @@ enum class ReceiptCategory(val label: String, val description: String) {
 }
 
 /** Display name of a stored category value; UNCATEGORIZED (grouping bucket) and unknown values pass through readable. */
-fun categoryLabel(value: String?): String? = when (value) {
-    null -> null
-    "UNCATEGORIZED" -> "Uncategorized"
-    else -> ReceiptCategory.entries.firstOrNull { it.name == value }?.label ?: value
-}
+fun categoryLabel(value: String?): String? =
+    when (value) {
+        null -> null
+        "UNCATEGORIZED" -> "Uncategorized"
+        else -> ReceiptCategory.entries.firstOrNull { it.name == value }?.label ?: value
+    }

@@ -13,8 +13,11 @@ import org.springframework.web.filter.OncePerRequestFilter
  * Never registered on Lambda.
  */
 class LocalUserHeaderFilter : OncePerRequestFilter() {
-
-    override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
+    override fun doFilterInternal(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        chain: FilterChain,
+    ) {
         val userId = request.getHeader(HEADER)
         if (!userId.isNullOrBlank() && SecurityContextHolder.getContext().authentication == null) {
             SecurityContextHolder.getContext().authentication =
