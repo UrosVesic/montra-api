@@ -60,7 +60,7 @@ class ReceiptControllerTest {
     @Test
     fun `another user's receipt is not found`() {
         val id = UUID.randomUUID()
-        every { receipts.get("user-b", id) } throws NotFoundException("Receipt not found")
+        every { receipts.get(id) } throws NotFoundException("Receipt not found")
 
         mvc.perform(get("/receipts/$id").asUser("user-b")).andExpect(status().isNotFound)
     }
@@ -69,7 +69,7 @@ class ReceiptControllerTest {
     fun `new qr receipt is created for the signed-in user`() {
         val id = UUID.randomUUID()
         val saved = slot<ImportReceiptRequest>()
-        every { receipts.createFromQr("user-a", capture(saved)) } returns CreateReceiptResponse(id, created = true)
+        every { receipts.createFromQr(capture(saved)) } returns CreateReceiptResponse(id, created = true)
 
         mvc.perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated)
@@ -80,7 +80,7 @@ class ReceiptControllerTest {
 
     @Test
     fun `duplicate receipt returns 200`() {
-        every { receipts.createFromQr("user-a", any()) } returns CreateReceiptResponse(UUID.randomUUID(), created = false)
+        every { receipts.createFromQr(any()) } returns CreateReceiptResponse(UUID.randomUUID(), created = false)
 
         mvc.perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isOk)
@@ -102,7 +102,7 @@ class ReceiptControllerTest {
             transactionType = "SALE", payments = emptyList(), invoiceNumber = "INV-2", totalAmount = BigDecimal("700"),
             verificationUrl = null, hasPhoto = false, items = emptyList(),
         )
-        every { receipts.update("user-a", id, match { it.totalAmount.compareTo(BigDecimal("700")) == 0 && it.items.size == 2 }) } returns stored
+        every { receipts.update(id, match { it.totalAmount.compareTo(BigDecimal("700")) == 0 && it.items.size == 2 }) } returns stored
         val update = """
             {"totalAmount": 700, "items": [
               {"name": "Milk", "quantity": 1, "unitPrice": 1000},

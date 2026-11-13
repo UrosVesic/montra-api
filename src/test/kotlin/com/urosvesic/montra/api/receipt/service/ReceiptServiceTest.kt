@@ -1,5 +1,7 @@
 package com.urosvesic.montra.api.receipt.service
 
+import com.urosvesic.montra.api.signInAs
+import com.urosvesic.montra.api.signOut
 import com.urosvesic.montra.api.category.service.ReceiptCategorizationService
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
@@ -29,6 +31,8 @@ import java.util.function.Consumer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.transaction.TransactionStatus
@@ -71,15 +75,23 @@ class ReceiptServiceTest {
         taxLabel = null, taxRate = null, taxBaseAmount = null, vatAmount = null,
     )
 
+    @BeforeEach
+    fun signIn() = signInAs("u")
+
+    @AfterEach
+    fun signOut() = com.urosvesic.montra.api.signOut()
+
     @Test
     fun `already saved invoice is returned without inserting again`() {
         val existing = UUID.randomUUID()
         every { sufClient.getReceiptDetails(url) } returns sufReceipt
+        every { sufClient.getTokenAndInvoiceNumber(url) } returns ("token" to "INV-1")
+        every { sufClient.getReceiptItems("INV-1", "token") } returns emptyList()
         every { categorization.categorize(any()) } throws IllegalStateException("jev down")
         every { repository.findIdByInvoiceNumber("u", "INV-1") } returns
             Optional.of(mockk<ReceiptRow> { every { id } returns existing })
 
-        val result = service.createFromQr("u", ImportReceiptRequest(url))
+        val result = service.createFromQr(ImportReceiptRequest(url))
 
         assertEquals(existing, result.receiptId)
         assertFalse(result.created)
@@ -90,6 +102,8 @@ class ReceiptServiceTest {
     fun `jev failure saves the receipt uncategorized`() {
         val newId = UUID.randomUUID()
         every { sufClient.getReceiptDetails(url) } returns sufReceipt
+        every { sufClient.getTokenAndInvoiceNumber(url) } returns ("token" to "INV-1")
+        every { sufClient.getReceiptItems("INV-1", "token") } returns emptyList()
         every { repository.findIdByInvoiceNumber("u", "INV-1") } returns Optional.empty()
         every { categorization.categorize(any()) } throws IllegalStateException("jev down")
         every {
@@ -99,7 +113,7 @@ class ReceiptServiceTest {
         } answers { ReceiptUpsertResult(firstArg<ReceiptRow>().copy(id = newId), created = true) }
         every { repository.insertItem(any()) } just runs
 
-        val result = service.createFromQr("u", ImportReceiptRequest(url))
+        val result = service.createFromQr(ImportReceiptRequest(url))
 
         assertTrue(result.created)
         assertEquals(newId, result.receiptId)
@@ -108,7 +122,7 @@ class ReceiptServiceTest {
     @Test
     fun `verification url must point to suf`() {
         assertThrows<IllegalArgumentException> {
-            service.createFromQr("u", ImportReceiptRequest("https://evil.example/v/?vl=abc"))
+            service.createFromQr(ImportReceiptRequest("https://evil.example/v/?vl=abc"))
         }
         verify(exactly = 0) { sufClient.getReceiptDetails(any()) }
     }
@@ -130,7 +144,7 @@ class ReceiptServiceTest {
         every { repository.findItems(emptyList()) } returns emptyMap()
 
         assertThrows<NotFoundException> { // get() after the update; findByIds is stubbed empty
-            service.update("u", id, UpdateReceiptRequest(BigDecimal("800"), listOf(
+            service.update(id, UpdateReceiptRequest(BigDecimal("800"), listOf(
                 UpdateReceiptItem(unchanged.id, "Milk", BigDecimal("2"), BigDecimal("500")),
                 UpdateReceiptItem(edited.id, "Bread", BigDecimal.ONE, BigDecimal("100")),
                 UpdateReceiptItem(null, "Sale", BigDecimal.ONE, BigDecimal("-300")),
@@ -151,7 +165,7 @@ class ReceiptServiceTest {
         every { repository.findItems(listOf(id)) } returns emptyMap()
 
         assertThrows<IllegalArgumentException> {
-            service.update("u", id, UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(UUID.randomUUID(), "X", BigDecimal.ONE, BigDecimal("10")))))
+            service.update(id, UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(UUID.randomUUID(), "X", BigDecimal.ONE, BigDecimal("10")))))
         }
         verify(exactly = 0) { repository.updateTotalAndStatus(any(), any(), any()) }
     }
@@ -162,7 +176,7 @@ class ReceiptServiceTest {
         every { repository.lockForUser("u", id) } returns false
 
         assertThrows<NotFoundException> {
-            service.update("u", id, UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(null, "X", BigDecimal.ONE, BigDecimal("10")))))
+            service.update(id, UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(null, "X", BigDecimal.ONE, BigDecimal("10")))))
         }
         verify(exactly = 0) { repository.deleteItems(any(), any()) }
     }

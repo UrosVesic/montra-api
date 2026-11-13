@@ -5,7 +5,6 @@ import com.urosvesic.montra.api.category.service.ReceiptCategorizationService
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
-import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
 import com.urosvesic.montra.api.receipt.mapper.toDetails
 import com.urosvesic.montra.api.receipt.mapper.toResponse
@@ -22,8 +21,12 @@ import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptUpsertResult
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
+import com.urosvesic.montra.api.security.currentUserId
 import com.urosvesic.montra.api.suf.client.SufClient
 import com.urosvesic.montra.api.web.NotFoundException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
 import java.net.URI
 import java.util.UUID
@@ -47,16 +50,23 @@ class ReceiptService(
      * transaction (no DB connection held during the HTTP call); if it fails, the receipt is
      * saved uncategorized rather than failing the user's request.
      */
-    fun createFromQr(userId: String, request: ImportReceiptRequest): CreateReceiptResponse {
+    fun createFromQr(request: ImportReceiptRequest): CreateReceiptResponse {
         requireSufUrl(request.verificationUrl)
-        val receipt = sufClient.getReceiptDetails(request.verificationUrl).toFiscalReceipt(request.verificationUrl)
+        val (token, invoiceNumber) = sufClient.getTokenAndInvoiceNumber(request.verificationUrl)
+        val (sufDetails, sufItems) = runBlocking(Dispatchers.IO) {
+            val sufDetailsDeferred = async { sufClient.getReceiptDetails(request.verificationUrl) }
+            val sufItemsDeferred = async { sufClient.getReceiptItems(invoiceNumber, token) }
+
+            sufDetailsDeferred.await() to sufItemsDeferred.await()
+        }
+        val receipt = sufDetails.toFiscalReceipt(request.verificationUrl, sufItems)
 
         val status = validation.validate(receipt)
         val category = categorizeOrNull(receipt)
 
         return transactions.execute {
             val (saved, created) = getOrUpsert(
-                receipt.toReceiptRow(userId, ReceiptSource.FRONTEND_QR, status, category),
+                receipt.toReceiptRow(currentUserId(), ReceiptSource.FRONTEND_QR, status, category),
             )
             // not created: a concurrent request saved the same invoice first
             if (created) {
@@ -87,7 +97,7 @@ class ReceiptService(
      * lines) are allowed. The status is recomputed, so a NEEDS_REVIEW receipt becomes
      * COMPLETE once its items add up to the total.
      */
-    fun update(userId: String, receiptId: UUID, request: UpdateReceiptRequest): ReceiptResponse {
+    fun update(receiptId: UUID, request: UpdateReceiptRequest): ReceiptResponse {
         val totalAmount = request.totalAmount
         val requested = request.items.map { it.id to it.toReceiptItem() }
         val ids = requested.mapNotNull { it.first }
@@ -95,7 +105,7 @@ class ReceiptService(
         val status = validation.validate(totalAmount, requested.map { it.second })
 
         transactions.executeWithoutResult {
-            if (!receiptRepository.lockForUser(userId, receiptId)) throw NotFoundException("Receipt not found")
+            if (!receiptRepository.lockForUser(currentUserId(), receiptId)) throw NotFoundException("Receipt not found")
             val existing = receiptRepository.findItems(listOf(receiptId))[receiptId].orEmpty()
                 .associateBy { checkNotNull(it.id) }
             require(existing.keys.containsAll(ids)) { "Unknown item id" }
@@ -114,11 +124,11 @@ class ReceiptService(
                 }
             }
         }
-        return get(userId, receiptId)
+        return get(receiptId)
     }
 
-    fun get(userId: String, receiptId: UUID): ReceiptResponse =
-        withItems(receiptRepository.findByIds(userId, listOf(receiptId))).firstOrNull()?.toResponse()
+    fun get(receiptId: UUID): ReceiptResponse =
+        withItems(receiptRepository.findByIds(currentUserId(), listOf(receiptId))).firstOrNull()?.toResponse()
             ?: throw NotFoundException("Receipt not found")
 
     /** Adds the items (one query) to already loaded receipts, keeping their order. */
@@ -127,8 +137,8 @@ class ReceiptService(
         return receipts.map { it.toDetails(items[it.receipt.id].orEmpty()) }
     }
 
-    fun requireOwned(userId: String, receiptId: UUID) {
-        if (!receiptRepository.existsForUser(userId, receiptId)) throw NotFoundException("Receipt not found")
+    fun requireOwned(receiptId: UUID) {
+        if (!receiptRepository.existsForUser(currentUserId(), receiptId)) throw NotFoundException("Receipt not found")
     }
 
     private fun ReceiptItemRow.differsFrom(item: ReceiptItem): Boolean =

@@ -5,9 +5,11 @@ import com.urosvesic.montra.api.expense.dto.ReceiptsByGroupResponse
 import com.urosvesic.montra.api.expense.mapper.toReceiptsByGroupResponse
 import com.urosvesic.montra.api.expense.mapper.toResponses
 import com.urosvesic.montra.api.expense.model.ExpenseGrouping
+import com.urosvesic.montra.api.security.currentUserId
 import com.urosvesic.montra.api.expense.model.Period
 import com.urosvesic.montra.api.expense.repository.ExpenseRepository
 import com.urosvesic.montra.api.receipt.service.ReceiptService
+import com.urosvesic.montra.api.security.currentUserId
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -20,11 +22,11 @@ class ExpenseService(
     private val receipts: ReceiptService,
 ) {
 
-    fun totalsByGroup(userId: String, grouping: ExpenseGrouping, month: String, tz: String?): List<GroupedExpensesResponse> =
-        expenseRepository.totalsByGroup(userId, grouping, monthPeriod(month, tz)).toResponses(grouping)
+    fun totalsByGroup(grouping: ExpenseGrouping, month: String, tz: String?): List<GroupedExpensesResponse> =
+        expenseRepository.totalsByGroup(currentUserId(), grouping, monthPeriod(month, tz)).toResponses(grouping)
 
-    fun receiptsInGroup(userId: String, grouping: ExpenseGrouping, group: String, month: String, tz: String?): ReceiptsByGroupResponse =
-        receipts.withItems(expenseRepository.findReceipts(userId, grouping, group, monthPeriod(month, tz)))
+    fun receiptsInGroup(grouping: ExpenseGrouping, group: String, month: String, tz: String?): ReceiptsByGroupResponse =
+        receipts.withItems(expenseRepository.findReceipts(currentUserId(), grouping, group, monthPeriod(month, tz)))
             .toReceiptsByGroupResponse(grouping, group)
 
     /** "2026-11" -> [2026-11-01T00:00, 2026-12-01T00:00) in the user's time zone (UTC if none given). */

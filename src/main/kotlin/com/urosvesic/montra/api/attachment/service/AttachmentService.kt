@@ -6,6 +6,7 @@ import com.urosvesic.montra.api.attachment.dto.PhotoResponse
 import com.urosvesic.montra.api.attachment.dto.AttachmentUploadResponse
 import com.urosvesic.montra.api.attachment.repository.AttachmentRepository
 import com.urosvesic.montra.api.receipt.service.ReceiptService
+import com.urosvesic.montra.api.security.currentUserId
 import com.urosvesic.montra.api.web.NotFoundException
 import java.time.Instant
 import java.util.UUID
@@ -23,18 +24,20 @@ class AttachmentService(
     private val properties: AttachmentProperties,
 ) {
 
-    fun createUpload(userId: String, receiptId: UUID, contentType: String): AttachmentUploadResponse {
+    fun createUpload(receiptId: UUID, contentType: String): AttachmentUploadResponse {
         val extension = requireNotNull(EXTENSIONS[contentType.lowercase()]) {
             "contentType must be one of ${EXTENSIONS.keys}"
         }
-        receipts.requireOwned(userId, receiptId)
+        val userId = currentUserId()
+        receipts.requireOwned(receiptId)
         val key = "${prefix(userId, receiptId)}${UUID.randomUUID()}.$extension"
         val url = s3.presignPut(key, contentType.lowercase())
         return AttachmentUploadResponse(url.toString(), key, expiry())
     }
 
-    fun confirm(userId: String, receiptId: UUID, key: String) {
-        receipts.requireOwned(userId, receiptId)
+    fun confirm(receiptId: UUID, key: String) {
+        val userId = currentUserId()
+        receipts.requireOwned(receiptId)
         require(key.startsWith(prefix(userId, receiptId)) && !key.contains("..")) { "Key does not belong to this receipt" }
         val head = s3.head(key) ?: throw NotFoundException("Attachment was not uploaded")
         require(head.contentLength() <= properties.maxSizeBytes) {
@@ -44,8 +47,8 @@ class AttachmentService(
     }
 
     /** Presigned URL of the receipt's newest file: an attached photo, else the original scan. */
-    fun photo(userId: String, receiptId: UUID): PhotoResponse {
-        val file = attachments.findLatest(userId, receiptId) ?: throw NotFoundException("No photo")
+    fun photo(receiptId: UUID): PhotoResponse {
+        val file = attachments.findLatest(currentUserId(), receiptId) ?: throw NotFoundException("No photo")
         return PhotoResponse(s3.presignGet(file.bucket, file.s3Key).toString(), file.contentType, expiry())
     }
 

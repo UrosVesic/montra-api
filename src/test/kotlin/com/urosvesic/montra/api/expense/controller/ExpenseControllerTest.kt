@@ -39,7 +39,7 @@ class ExpenseControllerTest {
 
     @Test
     fun `category totals for the current user`() {
-        every { expenses.totalsByGroup("user-a", ExpenseGrouping.CATEGORY, "2026-11", null) } returns
+        every { expenses.totalsByGroup(ExpenseGrouping.CATEGORY, "2026-11", null) } returns
             listOf(
                 GroupedExpensesResponse("GROCERIES", "Groceries", BigDecimal("300"), BigDecimal("75.00"), 3),
                 GroupedExpensesResponse("FUEL_TRANSPORT", "Fuel & transport", BigDecimal("100"), BigDecimal("25.00"), 1),
@@ -55,7 +55,7 @@ class ExpenseControllerTest {
 
     @Test
     fun `invalid month is a bad request`() {
-        every { expenses.totalsByGroup("user-a", ExpenseGrouping.MERCHANT, "11-2026", null) } throws
+        every { expenses.totalsByGroup(ExpenseGrouping.MERCHANT, "11-2026", null) } throws
             IllegalArgumentException("month must be YYYY-MM")
 
         mvc.perform(get("/expenses/merchant").param("month", "11-2026").asUser("user-a"))
@@ -65,7 +65,7 @@ class ExpenseControllerTest {
     @Test
     fun `merchant names with spaces, non-ascii letters and slashes are passed as a query parameter`() {
         val merchant = "VOJIN CUCIC PR KORČAGIN KAFANE R/S BEOGRAD"
-        every { expenses.receiptsInGroup("user-a", ExpenseGrouping.MERCHANT, merchant, "2026-10", null) } returns
+        every { expenses.receiptsInGroup(ExpenseGrouping.MERCHANT, merchant, "2026-10", null) } returns
             ReceiptsByGroupResponse(merchant, merchant, BigDecimal.ZERO, emptyList())
 
         mvc.perform(get("/expenses/merchant/receipts").param("month", "2026-10").param("name", merchant).asUser("user-a"))

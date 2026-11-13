@@ -1,5 +1,7 @@
 package com.urosvesic.montra.api.expense.service
 
+import com.urosvesic.montra.api.signInAs
+import com.urosvesic.montra.api.signOut
 import com.urosvesic.montra.api.expense.model.ExpenseGrouping
 import com.urosvesic.montra.api.expense.model.Period
 import com.urosvesic.montra.api.expense.repository.ExpenseRepository
@@ -8,6 +10,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import java.time.OffsetDateTime
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.assertThrows
@@ -21,9 +25,15 @@ class ExpenseServiceTest {
     private val service = ExpenseService(repository, mockk<ReceiptService>())
 
     private fun periodFor(tz: String?): Period {
-        service.totalsByGroup("u", ExpenseGrouping.CATEGORY, "2026-11", tz)
+        service.totalsByGroup(ExpenseGrouping.CATEGORY, "2026-11", tz)
         return period.captured
     }
+
+    @BeforeEach
+    fun signIn() = signInAs("u")
+
+    @AfterEach
+    fun signOut() = com.urosvesic.montra.api.signOut()
 
     @Test
     fun `defaults to UTC`() {
