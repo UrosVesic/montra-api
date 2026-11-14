@@ -102,7 +102,7 @@ class ReceiptControllerTest {
         every { receipts.update(id, match { it.totalAmount.compareTo(BigDecimal("700")) == 0 && it.items.size == 2 }) } returns stored
         val update =
             """
-            {"totalAmount": 700, "items": [
+            {"totalAmount": 700, $HEADER, "items": [
               {"name": "Milk", "quantity": 1, "unitPrice": 1000},
               {"name": "Sale", "quantity": 1, "unitPrice": -300}
             ]}
@@ -116,7 +116,25 @@ class ReceiptControllerTest {
 
     @Test
     fun `update rejects zero quantity`() {
-        val update = """{"totalAmount": 10, "items": [{"name": "X", "quantity": 0, "unitPrice": 10}]}"""
+        val update = """{"totalAmount": 10, $HEADER, "items": [{"name": "X", "quantity": 0, "unitPrice": 10}]}"""
+
+        mvc
+            .perform(put("/receipts/${UUID.randomUUID()}").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
+            .andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `update rejects an unknown category`() {
+        val update = """{"totalAmount": 10, $HEADER, "category": "NOT_A_CATEGORY"}"""
+
+        mvc
+            .perform(put("/receipts/${UUID.randomUUID()}").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
+            .andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `update rejects a missing purchase time`() {
+        val update = """{"totalAmount": 10, "transactionType": "SALE", "payments": []}"""
 
         mvc
             .perform(put("/receipts/${UUID.randomUUID()}").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
@@ -143,4 +161,9 @@ class ReceiptControllerTest {
             hasPhoto = false,
             items = emptyList(),
         )
+
+    private companion object {
+        const val HEADER =
+            """"purchasedAt": "2026-10-01T10:00:00+02:00", "transactionType": "SALE", "payments": [{"type": "CARD", "amount": 700}]"""
+    }
 }

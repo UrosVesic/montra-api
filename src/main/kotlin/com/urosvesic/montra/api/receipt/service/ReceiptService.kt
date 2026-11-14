@@ -8,9 +8,11 @@ import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
 import com.urosvesic.montra.api.receipt.mapper.toFiscalReceipt
 import com.urosvesic.montra.api.receipt.mapper.toItemRow
+import com.urosvesic.montra.api.receipt.mapper.toPayment
 import com.urosvesic.montra.api.receipt.mapper.toReceiptItem
 import com.urosvesic.montra.api.receipt.mapper.toReceiptRow
 import com.urosvesic.montra.api.receipt.mapper.toResponse
+import com.urosvesic.montra.api.receipt.mapper.withUpdate
 import com.urosvesic.montra.api.receipt.model.FiscalReceipt
 import com.urosvesic.montra.api.receipt.model.ReceiptItem
 import com.urosvesic.montra.api.receipt.model.ReceiptSource
@@ -98,11 +100,12 @@ class ReceiptService(
     }
 
     /**
-     * Manual correction: sets the total and syncs the items with [items] (the full desired
+     * Manual correction: replaces the editable header fields (category, merchant, location,
+     * purchase time, transaction type, payments, total) and syncs the items with [items] (the full desired
      * list). Items with an id are updated only if a field changed, items without an id are
      * appended, existing items missing from the list are deleted. Negative prices (discount
      * lines) are allowed. The status is recomputed, so a NEEDS_REVIEW receipt becomes
-     * COMPLETE once its items add up to the total.
+     * COMPLETE once its items (and payments, if any) add up to the total.
      */
     fun update(
         receiptId: UUID,
@@ -112,10 +115,13 @@ class ReceiptService(
         val requested = request.items.map { it.id to it.toReceiptItem() }
         val ids = requested.mapNotNull { it.first }
         require(ids.size == ids.toSet().size) { "Duplicate item id" }
-        val status = validation.validate(totalAmount, requested.map { it.second })
+        val payments = request.payments.map { it.toPayment() }
+        val status = validation.validate(totalAmount, requested.map { it.second }, payments)
 
         transactions.executeWithoutResult {
-            if (!receiptRepository.lockForUser(currentUserId(), receiptId)) throw NotFoundException("Receipt not found")
+            val stored =
+                receiptRepository.findForUpdate(currentUserId(), receiptId)
+                    ?: throw NotFoundException("Receipt not found")
             val existing =
                 receiptItemRepository
                     .findItemsByReceiptIds(listOf(receiptId))[receiptId]
@@ -123,7 +129,7 @@ class ReceiptService(
                     .associateBy { checkNotNull(it.id) }
             require(existing.keys.containsAll(ids)) { "Unknown item id" }
 
-            receiptRepository.updateTotalAndStatus(receiptId, totalAmount, status)
+            receiptRepository.update(stored.withUpdate(request, status))
             receiptItemRepository.deleteItems(receiptId, existing.keys - ids.toSet())
             // existing items keep their line_no (no renumbering, no unique-constraint clashes); new ones go last
             var nextLineNo = (existing.values.maxOfOrNull { it.lineNo } ?: 0) + 1

@@ -33,7 +33,7 @@ class ReceiptController(
         @PathVariable id: UUID,
     ): ReceiptResponse = receiptService.get(id)
 
-    /** Replaces total and items; returns the updated receipt with its recomputed status. */
+    /** Replaces the editable fields and items; returns the updated receipt with its recomputed status. */
     @PutMapping("/{id}")
     fun update(
         @PathVariable id: UUID,

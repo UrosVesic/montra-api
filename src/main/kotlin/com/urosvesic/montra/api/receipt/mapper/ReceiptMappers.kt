@@ -8,7 +8,9 @@ import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.PaymentResponse
 import com.urosvesic.montra.api.receipt.dto.ReceiptItemResponse
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
+import com.urosvesic.montra.api.receipt.dto.UpdatePayment
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
+import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
 import com.urosvesic.montra.api.receipt.model.FiscalReceipt
 import com.urosvesic.montra.api.receipt.model.Payment
 import com.urosvesic.montra.api.receipt.model.ReceiptItem
@@ -108,3 +110,25 @@ fun ReceiptItem.toItemRow(
         taxBaseAmount = taxBaseAmount,
         vatAmount = vatAmount,
     )
+
+/** The stored row with the user's corrections applied; non-editable columns are kept. */
+fun ReceiptRow.withUpdate(
+    request: UpdateReceiptRequest,
+    status: ReceiptStatus,
+): ReceiptRow =
+    copy(
+        status = status,
+        category = request.category,
+        businessName = request.merchant.trimToNull(),
+        locationName = request.location.trimToNull(),
+        address = request.address.trimToNull(),
+        city = request.city.trimToNull(),
+        posTime = request.purchasedAt,
+        transactionType = request.transactionType,
+        payments = request.payments.map { it.toPayment() },
+        totalAmount = request.totalAmount,
+    )
+
+fun UpdatePayment.toPayment(): Payment = Payment(type, amount)
+
+private fun String?.trimToNull(): String? = this?.trim()?.ifEmpty { null }

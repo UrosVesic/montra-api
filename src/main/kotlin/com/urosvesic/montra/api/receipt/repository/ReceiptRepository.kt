@@ -1,11 +1,9 @@
 package com.urosvesic.montra.api.receipt.repository
 
-import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptUpsertResult
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
-import java.math.BigDecimal
 import java.util.Optional
 import java.util.UUID
 
@@ -82,29 +80,42 @@ class ReceiptRepository(
             .query(Boolean::class.java)
             .single()
 
-    /** Locks the receipt row for the rest of the transaction; false if missing or another user's. */
-    fun lockForUser(
+    /** Loads and locks the receipt row for the rest of the transaction; null if missing or another user's. */
+    fun findForUpdate(
         userId: String,
         receiptId: UUID,
-    ): Boolean =
+    ): ReceiptRow? =
         jdbc
-            .sql("select id from montra.receipts where id = :id and user_id = :userId for update")
+            .sql("select * from montra.receipts where id = :id and user_id = :userId for update")
             .param("id", receiptId)
             .param("userId", userId)
-            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .query { rs, _ -> rowMapper.map(rs) }
             .optional()
-            .isPresent
+            .orElse(null)
 
-    fun updateTotalAndStatus(
-        receiptId: UUID,
-        totalAmount: BigDecimal,
-        status: ReceiptStatus,
-    ) {
+    /** Writes the user-editable columns of [row] (matched by id); the rest of the row is left as is. */
+    fun update(row: ReceiptRow) {
         jdbc
-            .sql("update montra.receipts set total_amount = :total, status = :status where id = :id")
-            .param("id", receiptId)
-            .param("total", totalAmount)
-            .param("status", status.name)
+            .sql(
+                """
+                update montra.receipts set
+                    status = :status, category = :category, business_name = :businessName,
+                    location_name = :locationName, address = :address, city = :city, pos_time = :posTime,
+                    transaction_type = :transactionType, payments = cast(:payments as jsonb),
+                    total_amount = :totalAmount
+                where id = :id
+                """.trimIndent(),
+            ).param("id", checkNotNull(row.id))
+            .param("status", row.status.name)
+            .param("category", row.category?.name)
+            .param("businessName", row.businessName)
+            .param("locationName", row.locationName)
+            .param("address", row.address)
+            .param("city", row.city)
+            .param("posTime", row.posTime)
+            .param("transactionType", row.transactionType.name)
+            .param("payments", rowMapper.writePayments(row.payments))
+            .param("totalAmount", row.totalAmount)
             .update()
     }
 }
