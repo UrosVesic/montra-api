@@ -12,7 +12,7 @@ import java.util.UUID
 
 /**
  * One row of `montra.receipts`. [id] and [createdAt] are set by the DB: null before insert,
- * always present on rows read back. Plain class, no ORM: ReceiptRepository binds it by hand.
+ * always present on rows read back. Plain class, no ORM: the repositories bind it by hand.
  */
 data class ReceiptRow(
     val id: UUID? = null,

@@ -4,14 +4,17 @@ import com.urosvesic.montra.api.category.service.ReceiptCategorizationService
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
+import com.urosvesic.montra.api.receipt.model.InvoiceType
 import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
+import com.urosvesic.montra.api.receipt.model.TransactionType
+import com.urosvesic.montra.api.receipt.repository.ReceiptItemRepository
 import com.urosvesic.montra.api.receipt.repository.ReceiptRepository
+import com.urosvesic.montra.api.receipt.repository.ReceiptWithPhotoRepository
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptUpsertResult
 import com.urosvesic.montra.api.signInAs
-import com.urosvesic.montra.api.signOut
 import com.urosvesic.montra.api.suf.client.SufClient
 import com.urosvesic.montra.api.suf.client.model.SufInvoiceRequest
 import com.urosvesic.montra.api.suf.client.model.SufInvoiceResult
@@ -36,12 +39,15 @@ import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.Optional
 import java.util.UUID
 import java.util.function.Consumer
 
 class ReceiptServiceTest {
     private val repository = mockk<ReceiptRepository>()
+    private val withPhotoRepository = mockk<ReceiptWithPhotoRepository>()
+    private val itemRepository = mockk<ReceiptItemRepository>()
     private val categorization = mockk<ReceiptCategorizationService>()
     private val sufClient = mockk<SufClient>()
     private val transactions =
@@ -53,6 +59,8 @@ class ReceiptServiceTest {
     private val service =
         ReceiptService(
             repository,
+            withPhotoRepository,
+            itemRepository,
             ReceiptValidationService(),
             categorization,
             transactions,
@@ -130,11 +138,12 @@ class ReceiptServiceTest {
         every { sufClient.getReceiptItems("INV-1", "token") } returns emptyList()
         every { categorization.categorize(any()) } throws IllegalStateException("jev down")
         every { repository.findIdByInvoiceNumber("u", "INV-1") } returns
-            Optional.of(mockk<ReceiptRow> { every { id } returns existing })
+            Optional.of(storedRow(existing))
+        every { itemRepository.findItemsByReceiptIds(listOf(existing)) } returns emptyMap()
 
         val result = service.createFromQr(ImportReceiptRequest(url))
 
-        assertEquals(existing, result.receiptId)
+        assertEquals(existing, result.receipt.id)
         assertFalse(result.created)
         verify(exactly = 0) { repository.upsert(any()) }
     }
@@ -151,13 +160,14 @@ class ReceiptServiceTest {
             repository.upsert(
                 match { it.userId == "u" && it.source == ReceiptSource.FRONTEND_QR && it.category == null },
             )
-        } answers { ReceiptUpsertResult(firstArg<ReceiptRow>().copy(id = newId), created = true) }
-        every { repository.insertItem(any()) } just runs
+        } answers { ReceiptUpsertResult(firstArg<ReceiptRow>().copy(id = newId, createdAt = OffsetDateTime.now()), created = true) }
+        every { itemRepository.insertItem(any()) } just runs
+        every { itemRepository.findItemsByReceiptIds(listOf(newId)) } returns emptyMap()
 
         val result = service.createFromQr(ImportReceiptRequest(url))
 
         assertTrue(result.created)
-        assertEquals(newId, result.receiptId)
+        assertEquals(newId, result.receipt.id)
     }
 
     @Test
@@ -176,13 +186,13 @@ class ReceiptServiceTest {
         val removed = item(3, "Junk", "1", "5", "5")
         val inserted = slot<ReceiptItemRow>()
         every { repository.lockForUser("u", id) } returns true
-        every { repository.findItems(listOf(id)) } returns mapOf(id to listOf(unchanged, edited, removed))
+        every { itemRepository.findItemsByReceiptIds(listOf(id)) } returns mapOf(id to listOf(unchanged, edited, removed))
         every { repository.updateTotalAndStatus(id, BigDecimal("800"), ReceiptStatus.COMPLETE) } just runs
-        every { repository.deleteItems(id, setOf(removed.id!!)) } just runs
-        every { repository.updateItem(any()) } just runs
-        every { repository.insertItem(capture(inserted)) } just runs
-        every { repository.findByIds("u", listOf(id)) } returns emptyList()
-        every { repository.findItems(emptyList()) } returns emptyMap()
+        every { itemRepository.deleteItems(id, setOf(removed.id!!)) } just runs
+        every { itemRepository.updateItem(any()) } just runs
+        every { itemRepository.insertItem(capture(inserted)) } just runs
+        every { withPhotoRepository.findByIds("u", listOf(id)) } returns emptyList()
+        every { itemRepository.findItemsByReceiptIds(emptyList()) } returns emptyMap()
 
         assertThrows<NotFoundException> {
             // get() after the update; findByIds is stubbed empty
@@ -199,9 +209,9 @@ class ReceiptServiceTest {
             )
         }
 
-        verify(exactly = 0) { repository.updateItem(match { it.id == unchanged.id }) }
-        verify { repository.updateItem(match { it.id == edited.id && it.name == "Bread" && it.lineNo == 2 }) }
-        verify { repository.deleteItems(id, setOf(removed.id!!)) }
+        verify(exactly = 0) { itemRepository.updateItem(match { it.id == unchanged.id }) }
+        verify { itemRepository.updateItem(match { it.id == edited.id && it.name == "Bread" && it.lineNo == 2 }) }
+        verify { itemRepository.deleteItems(id, setOf(removed.id!!)) }
         assertEquals(4, inserted.captured.lineNo)
         assertEquals("-300.00", inserted.captured.total.toPlainString())
     }
@@ -210,7 +220,7 @@ class ReceiptServiceTest {
     fun `item id from another receipt is rejected`() {
         val id = UUID.randomUUID()
         every { repository.lockForUser("u", id) } returns true
-        every { repository.findItems(listOf(id)) } returns emptyMap()
+        every { itemRepository.findItemsByReceiptIds(listOf(id)) } returns emptyMap()
 
         assertThrows<IllegalArgumentException> {
             service.update(
@@ -232,6 +242,29 @@ class ReceiptServiceTest {
                 UpdateReceiptRequest(BigDecimal("10"), listOf(UpdateReceiptItem(null, "X", BigDecimal.ONE, BigDecimal("10")))),
             )
         }
-        verify(exactly = 0) { repository.deleteItems(any(), any()) }
+        verify(exactly = 0) { itemRepository.deleteItems(any(), any()) }
     }
+
+    private fun storedRow(id: UUID) =
+        ReceiptRow(
+            id = id,
+            userId = "u",
+            source = ReceiptSource.FRONTEND_QR,
+            status = ReceiptStatus.COMPLETE,
+            category = null,
+            taxId = null,
+            businessName = "Wolt",
+            locationName = null,
+            address = null,
+            city = null,
+            posTime = OffsetDateTime.now(),
+            invoiceType = InvoiceType.NORMAL,
+            transactionType = TransactionType.SALE,
+            payments = emptyList(),
+            invoiceNumber = "INV-1",
+            totalAmount = BigDecimal("100"),
+            sdcTime = null,
+            journal = null,
+            verificationUrl = url,
+        )
 }

@@ -1,7 +1,6 @@
 package com.urosvesic.montra.api.receipt.controller
 
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
-import com.urosvesic.montra.api.receipt.dto.CreateReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest

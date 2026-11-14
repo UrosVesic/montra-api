@@ -68,19 +68,19 @@ class ReceiptControllerTest {
     fun `new qr receipt is created for the signed-in user`() {
         val id = UUID.randomUUID()
         val saved = slot<ImportReceiptRequest>()
-        every { receipts.createFromQr(capture(saved)) } returns CreateReceiptResponse(id, created = true)
+        every { receipts.createFromQr(capture(saved)) } returns CreateReceiptResponse(receiptResponse(id), created = true)
 
         mvc
             .perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated)
-            .andExpect(jsonPath("$.receiptId").value(id.toString()))
+            .andExpect(jsonPath("$.receipt.id").value(id.toString()))
 
         assertEquals("https://suf.purs.gov.rs/v/?vl=abc", saved.captured.verificationUrl)
     }
 
     @Test
     fun `duplicate receipt returns 200`() {
-        every { receipts.createFromQr(any()) } returns CreateReceiptResponse(UUID.randomUUID(), created = false)
+        every { receipts.createFromQr(any()) } returns CreateReceiptResponse(receiptResponse(UUID.randomUUID()), created = false)
 
         mvc
             .perform(post("/receipts").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(body))
@@ -98,26 +98,7 @@ class ReceiptControllerTest {
     @Test
     fun `update accepts negative discount lines`() {
         val id = UUID.randomUUID()
-        val stored =
-            ReceiptResponse(
-                id = id,
-                source = "OCR_LLM",
-                status = "COMPLETE",
-                category = null,
-                categoryLabel = null,
-                merchant = "Maxi",
-                location = null,
-                address = null,
-                city = null,
-                purchasedAt = OffsetDateTime.now(),
-                transactionType = "SALE",
-                payments = emptyList(),
-                invoiceNumber = "INV-2",
-                totalAmount = BigDecimal("700"),
-                verificationUrl = null,
-                hasPhoto = false,
-                items = emptyList(),
-            )
+        val stored = receiptResponse(id)
         every { receipts.update(id, match { it.totalAmount.compareTo(BigDecimal("700")) == 0 && it.items.size == 2 }) } returns stored
         val update =
             """
@@ -141,4 +122,25 @@ class ReceiptControllerTest {
             .perform(put("/receipts/${UUID.randomUUID()}").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
             .andExpect(status().isBadRequest)
     }
+
+    private fun receiptResponse(id: UUID) =
+        ReceiptResponse(
+            id = id,
+            source = "OCR_LLM",
+            status = "COMPLETE",
+            category = null,
+            categoryLabel = null,
+            merchant = "Maxi",
+            location = null,
+            address = null,
+            city = null,
+            purchasedAt = OffsetDateTime.now(),
+            transactionType = "SALE",
+            payments = emptyList(),
+            invoiceNumber = "INV-2",
+            totalAmount = BigDecimal("700"),
+            verificationUrl = null,
+            hasPhoto = false,
+            items = emptyList(),
+        )
 }
