@@ -12,6 +12,23 @@ class ReceiptWithPhotoRepository(
     private val jdbc: JdbcClient,
     private val rowMapper: ReceiptRowMapper,
 ) {
+    fun findById(
+        userId: String,
+        id: UUID,
+    ): ReceiptWithPhoto? =
+        jdbc
+            .sql(
+                """
+                select $COLUMNS
+                from montra.receipts r
+                where r.user_id = :userId and r.id = :id
+                """.trimIndent(),
+            ).param("userId", userId)
+            .param("id", id)
+            .query { rs, _ -> mapRow(rs) }
+            .optional()
+            .orElse(null)
+
     /** Receipts in the order of [ids]; ids of other users are dropped. */
     fun findByIds(
         userId: String,

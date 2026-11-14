@@ -3,8 +3,10 @@ package com.urosvesic.montra.api.receipt.service
 import com.urosvesic.montra.api.category.model.ReceiptCategory
 import com.urosvesic.montra.api.category.service.ReceiptCategorizationService
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
+import com.urosvesic.montra.api.receipt.dto.ExistingReceiptItem
+import com.urosvesic.montra.api.receipt.dto.NewReceiptItem
+import com.urosvesic.montra.api.receipt.dto.ReceiptItemInput
 import com.urosvesic.montra.api.receipt.dto.UpdatePayment
-import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
 import com.urosvesic.montra.api.receipt.model.InvoiceType
 import com.urosvesic.montra.api.receipt.model.Payment
@@ -183,21 +185,21 @@ class ReceiptServiceTest {
     }
 
     @Test
-    fun `update only touches changed items, adds new ones and deletes removed ones`() {
+    fun `update updates existing items, adds new ones and deletes removed ones`() {
         val id = UUID.randomUUID()
         val unchanged = item(1, "Milk", "2.000", "500.00", "1000.00")
         val edited = item(2, "Bred", "1", "100", "100")
         val removed = item(3, "Junk", "1", "5", "5")
         val inserted = slot<ReceiptItemRow>()
         every { repository.findForUpdate("u", id) } returns storedRow(id)
-        every { itemRepository.findItemsByReceiptIds(listOf(id)) } returns mapOf(id to listOf(unchanged, edited, removed))
+        every { itemRepository.findItemsByReceiptId(id) } returns listOf(unchanged, edited, removed)
         every {
             repository.update(match { it.totalAmount.compareTo(BigDecimal("800")) == 0 && it.status == ReceiptStatus.COMPLETE })
         } just runs
         every { itemRepository.deleteItems(id, setOf(removed.id!!)) } just runs
-        every { itemRepository.updateItem(any()) } just runs
+        every { itemRepository.updateItem(any(), any()) } just runs
         every { itemRepository.insertItem(capture(inserted)) } just runs
-        every { withPhotoRepository.findByIds("u", listOf(id)) } returns emptyList()
+        every { withPhotoRepository.findById("u", id) } returns null
         every { itemRepository.findItemsByReceiptIds(emptyList()) } returns emptyMap()
 
         assertThrows<NotFoundException> {
@@ -207,16 +209,16 @@ class ReceiptServiceTest {
                 updateRequest(
                     BigDecimal("800"),
                     listOf(
-                        UpdateReceiptItem(unchanged.id, "Milk", BigDecimal("2"), BigDecimal("500")),
-                        UpdateReceiptItem(edited.id, "Bread", BigDecimal.ONE, BigDecimal("100")),
-                        UpdateReceiptItem(null, "Sale", BigDecimal.ONE, BigDecimal("-300")),
+                        ExistingReceiptItem(unchanged.id!!, "Milk", BigDecimal("2"), BigDecimal("500")),
+                        ExistingReceiptItem(edited.id!!, "Bread", BigDecimal.ONE, BigDecimal("100")),
+                        NewReceiptItem("Sale", BigDecimal.ONE, BigDecimal("-300")),
                     ),
                 ),
             )
         }
 
-        verify(exactly = 0) { itemRepository.updateItem(match { it.id == unchanged.id }) }
-        verify { itemRepository.updateItem(match { it.id == edited.id && it.name == "Bread" && it.lineNo == 2 }) }
+        verify { itemRepository.updateItem(unchanged.id!!, any()) }
+        verify { itemRepository.updateItem(edited.id!!, match { it.name == "Bread" }) }
         verify { itemRepository.deleteItems(id, setOf(removed.id!!)) }
         assertEquals(4, inserted.captured.lineNo)
         assertEquals("-300.00", inserted.captured.total.toPlainString())
@@ -226,12 +228,12 @@ class ReceiptServiceTest {
     fun `item id from another receipt is rejected`() {
         val id = UUID.randomUUID()
         every { repository.findForUpdate("u", id) } returns storedRow(id)
-        every { itemRepository.findItemsByReceiptIds(listOf(id)) } returns emptyMap()
+        every { itemRepository.findItemsByReceiptId(id) } returns emptyList()
 
-        assertThrows<IllegalArgumentException> {
+        assertThrows<NotFoundException> {
             service.update(
                 id,
-                updateRequest(BigDecimal("10"), listOf(UpdateReceiptItem(UUID.randomUUID(), "X", BigDecimal.ONE, BigDecimal("10")))),
+                updateRequest(BigDecimal("10"), listOf(ExistingReceiptItem(UUID.randomUUID(), "X", BigDecimal.ONE, BigDecimal("10")))),
             )
         }
         verify(exactly = 0) { repository.update(any()) }
@@ -245,7 +247,7 @@ class ReceiptServiceTest {
         assertThrows<NotFoundException> {
             service.update(
                 id,
-                updateRequest(BigDecimal("10"), listOf(UpdateReceiptItem(null, "X", BigDecimal.ONE, BigDecimal("10")))),
+                updateRequest(BigDecimal("10"), listOf(NewReceiptItem("X", BigDecimal.ONE, BigDecimal("10")))),
             )
         }
         verify(exactly = 0) { itemRepository.deleteItems(any(), any()) }
@@ -256,10 +258,10 @@ class ReceiptServiceTest {
         val id = UUID.randomUUID()
         val written = slot<ReceiptRow>()
         every { repository.findForUpdate("u", id) } returns storedRow(id)
-        every { itemRepository.findItemsByReceiptIds(listOf(id)) } returns emptyMap()
+        every { itemRepository.findItemsByReceiptId(id) } returns emptyList()
         every { repository.update(capture(written)) } just runs
         every { itemRepository.deleteItems(id, emptySet()) } just runs
-        every { withPhotoRepository.findByIds("u", listOf(id)) } returns emptyList()
+        every { withPhotoRepository.findById("u", id) } returns null
         val purchasedAt = OffsetDateTime.parse("2026-10-01T10:00:00+02:00")
 
         assertThrows<NotFoundException> {
@@ -292,16 +294,16 @@ class ReceiptServiceTest {
         val id = UUID.randomUUID()
         val written = slot<ReceiptRow>()
         every { repository.findForUpdate("u", id) } returns storedRow(id)
-        every { itemRepository.findItemsByReceiptIds(listOf(id)) } returns emptyMap()
+        every { itemRepository.findItemsByReceiptId(id) } returns emptyList()
         every { repository.update(capture(written)) } just runs
         every { itemRepository.deleteItems(id, emptySet()) } just runs
         every { itemRepository.insertItem(any()) } just runs
-        every { withPhotoRepository.findByIds("u", listOf(id)) } returns emptyList()
+        every { withPhotoRepository.findById("u", id) } returns null
 
         assertThrows<NotFoundException> {
             service.update(
                 id,
-                updateRequest(BigDecimal("10"), listOf(UpdateReceiptItem(null, "X", BigDecimal.ONE, BigDecimal("10"))))
+                updateRequest(BigDecimal("10"), listOf(NewReceiptItem("X", BigDecimal.ONE, BigDecimal("10"))))
                     .copy(payments = listOf(UpdatePayment(PaymentType.CASH, BigDecimal("8")))),
             )
         }
@@ -310,7 +312,7 @@ class ReceiptServiceTest {
 
     private fun updateRequest(
         totalAmount: BigDecimal,
-        items: List<UpdateReceiptItem>,
+        items: List<ReceiptItemInput>,
     ) = UpdateReceiptRequest(
         totalAmount = totalAmount,
         purchasedAt = OffsetDateTime.parse("2026-10-01T10:00:00+02:00"),

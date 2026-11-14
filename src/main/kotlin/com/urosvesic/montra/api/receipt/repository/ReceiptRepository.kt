@@ -104,6 +104,7 @@ class ReceiptRepository(
                     transaction_type = :transactionType, payments = cast(:payments as jsonb),
                     total_amount = :totalAmount
                 where id = :id
+                returning *
                 """.trimIndent(),
             ).param("id", checkNotNull(row.id))
             .param("status", row.status.name)
@@ -116,6 +117,7 @@ class ReceiptRepository(
             .param("transactionType", row.transactionType.name)
             .param("payments", rowMapper.writePayments(row.payments))
             .param("totalAmount", row.totalAmount)
-            .update()
+            .query { rs, _ -> rowMapper.map(rs) }
+            .single()
     }
 }

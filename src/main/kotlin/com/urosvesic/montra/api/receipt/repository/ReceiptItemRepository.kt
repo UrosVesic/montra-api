@@ -1,6 +1,7 @@
 package com.urosvesic.montra.api.receipt.repository
 
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRowUpdate
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet
@@ -11,6 +12,20 @@ import java.util.UUID
 class ReceiptItemRepository(
     private val jdbc: JdbcClient,
 ) {
+    fun findItemsByReceiptId(receiptId: UUID): List<ReceiptItemRow> =
+        jdbc
+            .sql(
+                """
+                select id, receipt_id, line_no, name, gtin, quantity, unit_price, total,
+                       tax_label, tax_rate, tax_base_amount, vat_amount
+                from montra.receipt_items
+                where receipt_id = :id
+                order by line_no
+                """.trimIndent(),
+            ).param("id", receiptId)
+            .query { rs, _ -> rs.toReceiptItemRow() }
+            .list()
+
     /** Items grouped by receipt id, each list ordered by line number. */
     fun findItemsByReceiptIds(receiptIds: List<UUID>): Map<UUID, List<ReceiptItemRow>> {
         if (receiptIds.isEmpty()) return emptyMap()
@@ -55,7 +70,10 @@ class ReceiptItemRepository(
     }
 
     /** Only the user-editable fields; gtin and tax amounts from the fiscal data are kept. */
-    fun updateItem(item: ReceiptItemRow) {
+    fun updateItem(
+        id: UUID,
+        item: ReceiptItemRowUpdate,
+    ) {
         jdbc
             .sql(
                 """
@@ -64,7 +82,7 @@ class ReceiptItemRepository(
                     tax_label = :taxLabel, tax_rate = :taxRate
                 where id = :id
                 """.trimIndent(),
-            ).param("id", checkNotNull(item.id) { "updateItem needs a stored item" })
+            ).param("id", id)
             .param("name", item.name)
             .param("quantity", item.quantity)
             .param("unitPrice", item.unitPrice)

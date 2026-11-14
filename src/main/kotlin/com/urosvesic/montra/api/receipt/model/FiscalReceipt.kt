@@ -49,12 +49,6 @@ data class ReceiptItem(
     val vatAmount: BigDecimal? = null,
 )
 
-/** created = false when the receipt already existed (same user + invoice number). */
-data class SavedReceipt(
-    val id: java.util.UUID,
-    val created: Boolean,
-)
-
 // SUF numeric codes -> readable names (ordinal == SUF code)
 enum class InvoiceType { NORMAL, PROFORMA, COPY, TRAINING, ADVANCE }
 

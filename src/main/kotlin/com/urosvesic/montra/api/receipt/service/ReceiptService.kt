@@ -4,12 +4,16 @@ import com.urosvesic.montra.api.category.model.ReceiptCategory
 import com.urosvesic.montra.api.category.service.ReceiptCategorizationService
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
+import com.urosvesic.montra.api.receipt.dto.ExistingReceiptItem
+import com.urosvesic.montra.api.receipt.dto.NewReceiptItem
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
 import com.urosvesic.montra.api.receipt.mapper.toFiscalReceipt
 import com.urosvesic.montra.api.receipt.mapper.toItemRow
 import com.urosvesic.montra.api.receipt.mapper.toPayment
 import com.urosvesic.montra.api.receipt.mapper.toReceiptItem
+import com.urosvesic.montra.api.receipt.mapper.toReceiptItemRow
+import com.urosvesic.montra.api.receipt.mapper.toReceiptItemRowUpdate
 import com.urosvesic.montra.api.receipt.mapper.toReceiptRow
 import com.urosvesic.montra.api.receipt.mapper.toResponse
 import com.urosvesic.montra.api.receipt.mapper.withUpdate
@@ -32,7 +36,6 @@ import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
-import java.math.BigDecimal
 import java.util.UUID
 
 @Service
@@ -100,66 +103,68 @@ class ReceiptService(
     }
 
     /**
-     * Manual correction: replaces the editable header fields (category, merchant, location,
-     * purchase time, transaction type, payments, total) and syncs the items with [items] (the full desired
-     * list). Items with an id are updated only if a field changed, items without an id are
-     * appended, existing items missing from the list are deleted. Negative prices (discount
-     * lines) are allowed. The status is recomputed, so a NEEDS_REVIEW receipt becomes
-     * COMPLETE once its items (and payments, if any) add up to the total.
+     * Manual correction: full replace of the editable header fields (category, merchant, location,
+     * purchase time, transaction type, payments, total) and sync of the items with [UpdateReceiptRequest.items]:
+     * items with an id are updated, items without one are appended, stored items missing from the list
+     * are deleted. The status is recomputed, so a NEEDS_REVIEW receipt becomes COMPLETE once it adds up.
      */
     fun update(
         receiptId: UUID,
         request: UpdateReceiptRequest,
     ): ReceiptResponse {
-        val totalAmount = request.totalAmount
-        val requested = request.items.map { it.id to it.toReceiptItem() }
-        val ids = requested.mapNotNull { it.first }
-        require(ids.size == ids.toSet().size) { "Duplicate item id" }
+        val newItems = request.items.filterIsInstance<NewReceiptItem>()
+        val editedItems = request.items.filterIsInstance<ExistingReceiptItem>()
+        val editedItemIds = editedItems.map { it.id }.toSet()
+        require(editedItemIds.size == editedItems.size) { "Duplicate item id" }
         val payments = request.payments.map { it.toPayment() }
-        val status = validation.validate(totalAmount, requested.map { it.second }, payments)
+        val status = validation.validate(request.totalAmount, request.items.map { it.toReceiptItem() }, payments)
 
         transactions.executeWithoutResult {
             val stored =
                 receiptRepository.findForUpdate(currentUserId(), receiptId)
                     ?: throw NotFoundException("Receipt not found")
-            val existing =
-                receiptItemRepository
-                    .findItemsByReceiptIds(listOf(receiptId))[receiptId]
-                    .orEmpty()
-                    .associateBy { checkNotNull(it.id) }
-            require(existing.keys.containsAll(ids)) { "Unknown item id" }
-
+            val storedItems = receiptItemRepository.findItemsByReceiptId(receiptId)
+            requireItemsBelongTo(receiptId, storedItems, editedItemIds)
             receiptRepository.update(stored.withUpdate(request, status))
-            receiptItemRepository.deleteItems(receiptId, existing.keys - ids.toSet())
-            // existing items keep their line_no (no renumbering, no unique-constraint clashes); new ones go last
-            var nextLineNo = (existing.values.maxOfOrNull { it.lineNo } ?: 0) + 1
-            requested.forEach { (id, item) ->
-                when {
-                    id == null -> {
-                        receiptItemRepository.insertItem(item.toItemRow(receiptId, nextLineNo++))
-                    }
-
-                    existing.getValue(id).differsFrom(item) -> {
-                        receiptItemRepository.updateItem(
-                            item.toItemRow(receiptId, existing.getValue(id).lineNo).copy(id = id),
-                        )
-                    }
-                }
-            }
+            syncItems(receiptId, storedItems, editedItemIds, editedItems, newItems)
         }
         return get(receiptId)
     }
 
-    fun get(receiptId: UUID): ReceiptResponse {
+    private fun requireItemsBelongTo(
+        receiptId: UUID,
+        storedItems: List<ReceiptItemRow>,
+        requestedIds: Set<UUID>,
+    ) {
+        val storedIds = storedItems.mapNotNull { it.id }.toSet()
+        requestedIds.firstOrNull { it !in storedIds }?.let {
+            throw NotFoundException("Receipt item $it not found for receipt with id $receiptId")
+        }
+    }
+
+    /** Existing items keep their line_no (no renumbering, no unique-constraint clashes); new ones go last. */
+    private fun syncItems(
+        receiptId: UUID,
+        storedItems: List<ReceiptItemRow>,
+        requestedIds: Set<UUID>,
+        editedItems: List<ExistingReceiptItem>,
+        newItems: List<NewReceiptItem>,
+    ) {
+        receiptItemRepository.deleteItems(receiptId, storedItems.mapNotNull { it.id } - requestedIds)
+        editedItems.forEach { receiptItemRepository.updateItem(it.id, it.toReceiptItemRowUpdate()) }
+        val nextLineNo = (storedItems.maxOfOrNull { it.lineNo } ?: 0) + 1
+        newItems.forEachIndexed { i, item ->
+            receiptItemRepository.insertItem(item.toReceiptItemRow(receiptId, nextLineNo + i))
+        }
+    }
+
+    fun get(receiptId: UUID): ReceiptResponse =
         receiptWithPhotoRepository
-            .findByIds(currentUserId(), listOf(receiptId))
-            .firstOrNull()
+            .findById(currentUserId(), receiptId)
             ?.let { receiptWithPhoto ->
                 val items = items(receiptId)
-                return receiptWithPhoto.receipt.toResponse(items, receiptWithPhoto.hasPhoto)
-            }
-        throw NotFoundException("Receipt not found")
-    }
+                receiptWithPhoto.receipt.toResponse(items, receiptWithPhoto.hasPhoto)
+            } ?: throw NotFoundException("Receipt not found")
 
     fun items(receiptId: UUID) =
         receiptItemRepository
@@ -170,19 +175,6 @@ class ReceiptService(
     fun requireOwned(receiptId: UUID) {
         if (!receiptRepository.existsForUser(currentUserId(), receiptId)) throw NotFoundException("Receipt not found")
     }
-
-    private fun ReceiptItemRow.differsFrom(item: ReceiptItem): Boolean =
-        name != item.name ||
-            quantity.compareTo(item.quantity) != 0 ||
-            unitPrice.compareTo(item.unitPrice) != 0 ||
-            total.compareTo(item.total) != 0 ||
-            taxLabel != item.taxLabel ||
-            !sameDecimal(taxRate, item.taxRate)
-
-    private fun sameDecimal(
-        a: BigDecimal?,
-        b: BigDecimal?,
-    ): Boolean = if (a == null || b == null) a == b else a.compareTo(b) == 0
 
     private fun categorizeOrNull(receipt: FiscalReceipt): ReceiptCategory? =
         try {

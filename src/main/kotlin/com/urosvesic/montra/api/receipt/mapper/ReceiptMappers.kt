@@ -1,15 +1,14 @@
 package com.urosvesic.montra.api.receipt.mapper
 
 import com.urosvesic.montra.api.category.model.ReceiptCategory
-import com.urosvesic.montra.api.receipt.dto.CreatePayment
-import com.urosvesic.montra.api.receipt.dto.CreateReceiptItem
-import com.urosvesic.montra.api.receipt.dto.CreateReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
+import com.urosvesic.montra.api.receipt.dto.ExistingReceiptItem
+import com.urosvesic.montra.api.receipt.dto.NewReceiptItem
 import com.urosvesic.montra.api.receipt.dto.PaymentResponse
+import com.urosvesic.montra.api.receipt.dto.ReceiptItemInput
 import com.urosvesic.montra.api.receipt.dto.ReceiptItemResponse
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.UpdatePayment
-import com.urosvesic.montra.api.receipt.dto.UpdateReceiptItem
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
 import com.urosvesic.montra.api.receipt.model.FiscalReceipt
 import com.urosvesic.montra.api.receipt.model.Payment
@@ -17,6 +16,7 @@ import com.urosvesic.montra.api.receipt.model.ReceiptItem
 import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRow
+import com.urosvesic.montra.api.receipt.repository.model.ReceiptItemRowUpdate
 import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -56,8 +56,33 @@ fun ReceiptItemRow.toResponse(): ReceiptItemResponse =
 fun CreateReceiptResponse.toResponseEntity(): ResponseEntity<CreateReceiptResponse> =
     ResponseEntity.status(if (created) HttpStatus.CREATED else HttpStatus.OK).body(this)
 
-fun UpdateReceiptItem.toReceiptItem(): ReceiptItem =
+fun ReceiptItemInput.toReceiptItem(): ReceiptItem =
     ReceiptItem(
+        name = name.trim(),
+        quantity = quantity,
+        unitPrice = unitPrice,
+        total = total ?: (quantity * unitPrice).setScale(2, RoundingMode.HALF_UP),
+        taxLabel = taxLabel,
+        taxRate = taxRate,
+    )
+
+fun NewReceiptItem.toReceiptItemRow(
+    receiptId: UUID,
+    lineNo: Int,
+): ReceiptItemRow =
+    ReceiptItemRow(
+        receiptId = receiptId,
+        lineNo = lineNo,
+        name = name.trim(),
+        quantity = quantity,
+        unitPrice = unitPrice,
+        total = total ?: (quantity * unitPrice).setScale(2, RoundingMode.HALF_UP),
+        taxLabel = taxLabel,
+        taxRate = taxRate,
+    )
+
+fun ExistingReceiptItem.toReceiptItemRowUpdate() =
+    ReceiptItemRowUpdate(
         name = name.trim(),
         quantity = quantity,
         unitPrice = unitPrice,
