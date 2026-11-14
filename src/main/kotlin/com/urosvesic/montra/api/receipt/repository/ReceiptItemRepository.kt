@@ -44,7 +44,7 @@ class ReceiptItemRepository(
             .groupBy { it.receiptId }
     }
 
-    fun insertItem(item: ReceiptItemRow) {
+    fun insertItem(item: ReceiptItemRow): ReceiptItemRow =
         jdbc
             .sql(
                 """
@@ -54,6 +54,8 @@ class ReceiptItemRepository(
                 values (
                     :receiptId, :lineNo, :name, :gtin, :quantity, :unitPrice, :total,
                     :taxLabel, :taxRate, :taxBaseAmount, :vatAmount)
+                returning id, receipt_id, line_no, name, gtin, quantity, unit_price, total,
+                          tax_label, tax_rate, tax_base_amount, vat_amount
                 """.trimIndent(),
             ).param("receiptId", item.receiptId)
             .param("lineNo", item.lineNo)
@@ -66,14 +68,14 @@ class ReceiptItemRepository(
             .param("taxRate", item.taxRate)
             .param("taxBaseAmount", item.taxBaseAmount)
             .param("vatAmount", item.vatAmount)
-            .update()
-    }
+            .query { rs, _ -> rs.toReceiptItemRow() }
+            .single()
 
     /** Only the user-editable fields; gtin and tax amounts from the fiscal data are kept. */
     fun updateItem(
         id: UUID,
         item: ReceiptItemRowUpdate,
-    ) {
+    ): ReceiptItemRow =
         jdbc
             .sql(
                 """
@@ -81,6 +83,8 @@ class ReceiptItemRepository(
                 set name = :name, quantity = :quantity, unit_price = :unitPrice, total = :total,
                     tax_label = :taxLabel, tax_rate = :taxRate
                 where id = :id
+                returning id, receipt_id, line_no, name, gtin, quantity, unit_price, total,
+                          tax_label, tax_rate, tax_base_amount, vat_amount
                 """.trimIndent(),
             ).param("id", id)
             .param("name", item.name)
@@ -89,8 +93,8 @@ class ReceiptItemRepository(
             .param("total", item.total)
             .param("taxLabel", item.taxLabel)
             .param("taxRate", item.taxRate)
-            .update()
-    }
+            .query { rs, _ -> rs.toReceiptItemRow() }
+            .single()
 
     fun deleteItems(
         receiptId: UUID,

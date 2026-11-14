@@ -119,16 +119,16 @@ class ReceiptService(
         val payments = request.payments.map { it.toPayment() }
         val status = validation.validate(request.totalAmount, request.items.map { it.toReceiptItem() }, payments)
 
-        transactions.executeWithoutResult {
+        return transactions.execute {
             val stored =
                 receiptRepository.findForUpdate(currentUserId(), receiptId)
                     ?: throw NotFoundException("Receipt not found")
             val storedItems = receiptItemRepository.findItemsByReceiptId(receiptId)
             requireItemsBelongTo(receiptId, storedItems, editedItemIds)
-            receiptRepository.update(stored.withUpdate(request, status))
-            syncItems(receiptId, storedItems, editedItemIds, editedItems, newItems)
+            val updated = receiptRepository.update(stored.withUpdate(request, status))
+            val items = syncItems(receiptId, storedItems, editedItemIds, editedItems, newItems)
+            updated.toResponse(items, receiptWithPhotoRepository.hasPhoto(receiptId))
         }
-        return get(receiptId)
     }
 
     private fun requireItemsBelongTo(
@@ -142,20 +142,26 @@ class ReceiptService(
         }
     }
 
-    /** Existing items keep their line_no (no renumbering, no unique-constraint clashes); new ones go last. */
+    /**
+     * Existing items keep their line_no (no renumbering, no unique-constraint clashes); new ones go last.
+     * Returns the receipt's items after the sync, ordered by line_no: every surviving item is either
+     * updated or inserted here, because stored items missing from the request are deleted.
+     */
     private fun syncItems(
         receiptId: UUID,
         storedItems: List<ReceiptItemRow>,
         requestedIds: Set<UUID>,
         editedItems: List<ExistingReceiptItem>,
         newItems: List<NewReceiptItem>,
-    ) {
-        receiptItemRepository.deleteItems(receiptId, storedItems.mapNotNull { it.id } - requestedIds)
-        editedItems.forEach { receiptItemRepository.updateItem(it.id, it.toReceiptItemRowUpdate()) }
+    ): List<ReceiptItemRow> {
+        receiptItemRepository.deleteItems(receiptId, storedItems.mapNotNull { it.id }.toSet() - requestedIds)
+        val updated = editedItems.map { receiptItemRepository.updateItem(it.id, it.toReceiptItemRowUpdate()) }
         val nextLineNo = (storedItems.maxOfOrNull { it.lineNo } ?: 0) + 1
-        newItems.forEachIndexed { i, item ->
-            receiptItemRepository.insertItem(item.toReceiptItemRow(receiptId, nextLineNo + i))
-        }
+        val inserted =
+            newItems.mapIndexed { i, item ->
+                receiptItemRepository.insertItem(item.toReceiptItemRow(receiptId, nextLineNo + i))
+            }
+        return (updated + inserted).sortedBy { it.lineNo }
     }
 
     fun get(receiptId: UUID): ReceiptResponse =

@@ -167,7 +167,7 @@ class ReceiptServiceTest {
                 match { it.userId == "u" && it.source == ReceiptSource.FRONTEND_QR && it.category == null },
             )
         } answers { ReceiptUpsertResult(firstArg<ReceiptRow>().copy(id = newId, createdAt = OffsetDateTime.now()), created = true) }
-        every { itemRepository.insertItem(any()) } just runs
+        every { itemRepository.insertItem(any()) } answers { firstArg<ReceiptItemRow>().copy(id = UUID.randomUUID()) }
         every { itemRepository.findItemsByReceiptIds(listOf(newId)) } returns emptyMap()
 
         val result = service.createFromQr(ImportReceiptRequest(url))
@@ -195,15 +195,14 @@ class ReceiptServiceTest {
         every { itemRepository.findItemsByReceiptId(id) } returns listOf(unchanged, edited, removed)
         every {
             repository.update(match { it.totalAmount.compareTo(BigDecimal("800")) == 0 && it.status == ReceiptStatus.COMPLETE })
-        } just runs
+        } answers { firstArg() }
         every { itemRepository.deleteItems(id, setOf(removed.id!!)) } just runs
-        every { itemRepository.updateItem(any(), any()) } just runs
-        every { itemRepository.insertItem(capture(inserted)) } just runs
-        every { withPhotoRepository.findById("u", id) } returns null
-        every { itemRepository.findItemsByReceiptIds(emptyList()) } returns emptyMap()
+        every { itemRepository.updateItem(unchanged.id!!, any()) } returns unchanged
+        every { itemRepository.updateItem(edited.id!!, any()) } returns edited.copy(name = "Bread")
+        every { itemRepository.insertItem(capture(inserted)) } answers { firstArg<ReceiptItemRow>().copy(id = UUID.randomUUID()) }
+        every { withPhotoRepository.hasPhoto(id) } returns false
 
-        assertThrows<NotFoundException> {
-            // get() after the update; findByIds is stubbed empty
+        val result =
             service.update(
                 id,
                 updateRequest(
@@ -215,7 +214,9 @@ class ReceiptServiceTest {
                     ),
                 ),
             )
-        }
+
+        // response built from the written rows, ordered by line_no, without the deleted item
+        assertEquals(listOf("Milk", "Bread", "Sale"), result.items.map { it.name })
 
         verify { itemRepository.updateItem(unchanged.id!!, any()) }
         verify { itemRepository.updateItem(edited.id!!, match { it.name == "Bread" }) }
@@ -259,25 +260,23 @@ class ReceiptServiceTest {
         val written = slot<ReceiptRow>()
         every { repository.findForUpdate("u", id) } returns storedRow(id)
         every { itemRepository.findItemsByReceiptId(id) } returns emptyList()
-        every { repository.update(capture(written)) } just runs
+        every { repository.update(capture(written)) } answers { firstArg() }
         every { itemRepository.deleteItems(id, emptySet()) } just runs
-        every { withPhotoRepository.findById("u", id) } returns null
+        every { withPhotoRepository.hasPhoto(id) } returns false
         val purchasedAt = OffsetDateTime.parse("2026-10-01T10:00:00+02:00")
 
-        assertThrows<NotFoundException> {
-            service.update(
-                id,
-                UpdateReceiptRequest(
-                    totalAmount = BigDecimal("10"),
-                    purchasedAt = purchasedAt,
-                    transactionType = TransactionType.REFUND,
-                    payments = listOf(UpdatePayment(PaymentType.CARD, BigDecimal("10"))),
-                    category = ReceiptCategory.CLOTHING,
-                    merchant = "  Shop  ",
-                    city = " ",
-                ),
-            )
-        }
+        service.update(
+            id,
+            UpdateReceiptRequest(
+                totalAmount = BigDecimal("10"),
+                purchasedAt = purchasedAt,
+                transactionType = TransactionType.REFUND,
+                payments = listOf(UpdatePayment(PaymentType.CARD, BigDecimal("10"))),
+                category = ReceiptCategory.CLOTHING,
+                merchant = "  Shop  ",
+                city = " ",
+            ),
+        )
 
         with(written.captured) {
             assertEquals(ReceiptCategory.CLOTHING, category)
@@ -295,18 +294,16 @@ class ReceiptServiceTest {
         val written = slot<ReceiptRow>()
         every { repository.findForUpdate("u", id) } returns storedRow(id)
         every { itemRepository.findItemsByReceiptId(id) } returns emptyList()
-        every { repository.update(capture(written)) } just runs
+        every { repository.update(capture(written)) } answers { firstArg() }
         every { itemRepository.deleteItems(id, emptySet()) } just runs
-        every { itemRepository.insertItem(any()) } just runs
-        every { withPhotoRepository.findById("u", id) } returns null
+        every { itemRepository.insertItem(any()) } answers { firstArg<ReceiptItemRow>().copy(id = UUID.randomUUID()) }
+        every { withPhotoRepository.hasPhoto(id) } returns false
 
-        assertThrows<NotFoundException> {
-            service.update(
-                id,
-                updateRequest(BigDecimal("10"), listOf(NewReceiptItem("X", BigDecimal.ONE, BigDecimal("10"))))
-                    .copy(payments = listOf(UpdatePayment(PaymentType.CASH, BigDecimal("8")))),
-            )
-        }
+        service.update(
+            id,
+            updateRequest(BigDecimal("10"), listOf(NewReceiptItem("X", BigDecimal.ONE, BigDecimal("10"))))
+                .copy(payments = listOf(UpdatePayment(PaymentType.CASH, BigDecimal("8")))),
+        )
         assertEquals(ReceiptStatus.NEEDS_REVIEW, written.captured.status)
     }
 

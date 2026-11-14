@@ -2,11 +2,14 @@ package com.urosvesic.montra.api.receipt.controller
 
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
+import com.urosvesic.montra.api.receipt.dto.ExistingReceiptItem
+import com.urosvesic.montra.api.receipt.dto.NewReceiptItem
 import com.urosvesic.montra.api.receipt.dto.ReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.UpdateReceiptRequest
 import com.urosvesic.montra.api.receipt.mapper.toResponseEntity
 import com.urosvesic.montra.api.receipt.service.ReceiptService
 import jakarta.validation.Valid
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
+@RegisterReflectionForBinding(NewReceiptItem::class, ExistingReceiptItem::class)
 @RestController
 @RequestMapping("/receipts")
 class ReceiptController(

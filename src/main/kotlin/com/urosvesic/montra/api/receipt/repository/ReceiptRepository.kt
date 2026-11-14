@@ -93,8 +93,8 @@ class ReceiptRepository(
             .optional()
             .orElse(null)
 
-    /** Writes the user-editable columns of [row] (matched by id); the rest of the row is left as is. */
-    fun update(row: ReceiptRow) {
+    /** Writes the user-editable columns of [row] (matched by id) and returns the stored row. */
+    fun update(row: ReceiptRow): ReceiptRow =
         jdbc
             .sql(
                 """
@@ -119,5 +119,4 @@ class ReceiptRepository(
             .param("totalAmount", row.totalAmount)
             .query { rs, _ -> rowMapper.map(rs) }
             .single()
-    }
 }

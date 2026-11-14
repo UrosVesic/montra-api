@@ -29,38 +29,28 @@ class ReceiptWithPhotoRepository(
             .optional()
             .orElse(null)
 
-    /** Receipts in the order of [ids]; ids of other users are dropped. */
-    fun findByIds(
-        userId: String,
-        ids: List<UUID>,
-    ): List<ReceiptWithPhoto> {
-        if (ids.isEmpty()) return emptyList()
-        val byId =
-            jdbc
-                .sql(
-                    """
-                    select $COLUMNS
-                    from montra.receipts r
-                    where r.user_id = :userId and r.id in (:ids)
-                    """.trimIndent(),
-                ).param("userId", userId)
-                .param("ids", ids)
-                .query { rs, _ -> mapRow(rs) }
-                .list()
-                .associateBy { it.receipt.id }
-        return ids.mapNotNull { byId[it] }
-    }
+    /** Same photo rule as [COLUMNS]; callers check receipt ownership first. */
+    fun hasPhoto(receiptId: UUID): Boolean =
+        jdbc
+            .sql("select $HAS_PHOTO from montra.receipts r where r.id = :id")
+            .param("id", receiptId)
+            .query(Boolean::class.java)
+            .single()
 
     /** Maps a row selected with [COLUMNS]; for other repositories that filter receipts their own way. */
     fun mapRow(rs: ResultSet): ReceiptWithPhoto = ReceiptWithPhoto(rowMapper.map(rs), rs.getBoolean("has_photo"))
 
     companion object {
+        /** Whether `montra.receipts r` has a non-pending attachment. */
+        const val HAS_PHOTO =
+            "exists(select 1 from montra.receipt_attachments a where a.receipt_id = r.id and a.status <> 'PENDING') as has_photo"
+
         /** Select list for `montra.receipts r`, read by [mapRow]. */
         const val COLUMNS = """
             r.id, r.user_id, r.source, r.status, r.category, r.tax_id, r.business_name, r.location_name,
             r.address, r.city, r.pos_time, r.invoice_type, r.transaction_type, r.payments::text as payments,
             r.invoice_number, r.total_amount, r.sdc_time, r.journal, r.verification_url, r.created_at,
-            exists(select 1 from montra.receipt_attachments a where a.receipt_id = r.id and a.status <> 'PENDING') as has_photo
+            $HAS_PHOTO
         """
     }
 }
