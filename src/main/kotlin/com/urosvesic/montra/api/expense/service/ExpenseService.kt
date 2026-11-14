@@ -1,13 +1,9 @@
 package com.urosvesic.montra.api.expense.service
 
-import com.urosvesic.montra.api.expense.dto.GroupedExpensesResponse
-import com.urosvesic.montra.api.expense.dto.ReceiptsByGroupResponse
-import com.urosvesic.montra.api.expense.mapper.toReceiptsByGroupResponse
-import com.urosvesic.montra.api.expense.mapper.toResponses
-import com.urosvesic.montra.api.expense.model.ExpenseGrouping
+import com.urosvesic.montra.api.expense.dto.MonthlyExpensesResponse
+import com.urosvesic.montra.api.expense.mapper.toMonthlyResponse
 import com.urosvesic.montra.api.expense.model.Period
 import com.urosvesic.montra.api.expense.repository.ExpenseRepository
-import com.urosvesic.montra.api.receipt.service.ReceiptService
 import com.urosvesic.montra.api.security.currentUserId
 import org.springframework.stereotype.Service
 import java.time.YearMonth
@@ -18,24 +14,15 @@ import java.time.format.DateTimeParseException
 @Service
 class ExpenseService(
     private val expenseRepository: ExpenseRepository,
-    private val receipts: ReceiptService,
 ) {
-    fun totalsByGroup(
-        grouping: ExpenseGrouping,
+    /** The month's receipts for the dashboard, newest first, capped at [MAX_EXPENSES]. */
+    fun monthlyExpenses(
         month: String,
         tz: String?,
-    ): List<GroupedExpensesResponse> =
-        expenseRepository.totalsByGroup(currentUserId(), grouping, monthPeriod(month, tz)).toResponses(grouping)
-
-    fun receiptsInGroup(
-        grouping: ExpenseGrouping,
-        group: String,
-        month: String,
-        tz: String?,
-    ): ReceiptsByGroupResponse =
-        receipts
-            .withItems(expenseRepository.findReceipts(currentUserId(), grouping, group, monthPeriod(month, tz)))
-            .toReceiptsByGroupResponse(grouping, group)
+    ): MonthlyExpensesResponse =
+        expenseRepository
+            .findInPeriod(currentUserId(), monthPeriod(month, tz), MAX_EXPENSES + 1)
+            .toMonthlyResponse(MAX_EXPENSES)
 
     /** "2026-11" -> [2026-11-01T00:00, 2026-12-01T00:00) in the user's time zone (UTC if none given). */
     private fun monthPeriod(
@@ -64,5 +51,9 @@ class ExpenseService(
         if (tz.isNullOrBlank()) return ZoneOffset.UTC
         require(tz in ZoneId.getAvailableZoneIds()) { "tz must be an IANA zone id, e.g. Europe/Berlin" }
         return ZoneId.of(tz)
+    }
+
+    private companion object {
+        const val MAX_EXPENSES = 2000
     }
 }

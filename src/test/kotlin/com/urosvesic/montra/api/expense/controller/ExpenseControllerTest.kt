@@ -1,8 +1,7 @@
 package com.urosvesic.montra.api.expense.controller
 
-import com.urosvesic.montra.api.expense.dto.GroupedExpensesResponse
-import com.urosvesic.montra.api.expense.dto.ReceiptsByGroupResponse
-import com.urosvesic.montra.api.expense.model.ExpenseGrouping
+import com.urosvesic.montra.api.expense.dto.ExpenseResponse
+import com.urosvesic.montra.api.expense.dto.MonthlyExpensesResponse
 import com.urosvesic.montra.api.expense.service.ExpenseService
 import com.urosvesic.montra.api.security.SecurityConfig
 import com.urosvesic.montra.api.security.asUser
@@ -20,6 +19,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.math.BigDecimal
+import java.time.OffsetDateTime
+import java.util.UUID
 
 @WebMvcTest(ExpenseController::class)
 @Import(SecurityConfig::class, ApiExceptionHandler::class, ExpenseControllerTest.Mocks::class)
@@ -37,42 +38,48 @@ class ExpenseControllerTest {
     lateinit var expenses: ExpenseService
 
     @Test
-    fun `category totals for the current user`() {
-        every { expenses.totalsByGroup(ExpenseGrouping.CATEGORY, "2026-11", null) } returns
-            listOf(
-                GroupedExpensesResponse("GROCERIES", "Groceries", BigDecimal("300"), BigDecimal("75.00"), 3),
-                GroupedExpensesResponse("FUEL_TRANSPORT", "Fuel & transport", BigDecimal("100"), BigDecimal("25.00"), 1),
+    fun `month's expenses for the current user`() {
+        every { expenses.monthlyExpenses("2026-11", "Europe/Berlin") } returns
+            MonthlyExpensesResponse(
+                listOf(
+                    ExpenseResponse(
+                        UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                        OffsetDateTime.parse("2026-11-03T18:22:00+01:00"),
+                        "Maxi",
+                        "GROCERIES",
+                        "Groceries",
+                        BigDecimal("-149.40"),
+                        "NEEDS_REVIEW",
+                        true,
+                    ),
+                ),
+                truncated = false,
             )
 
         mvc
-            .perform(get("/expenses/category").param("month", "2026-11").asUser("user-a"))
+            .perform(get("/expenses").param("month", "2026-11").param("tz", "Europe/Berlin").asUser("user-a"))
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$[0].group").value("GROCERIES"))
-            .andExpect(jsonPath("$[0].label").value("Groceries"))
-            .andExpect(jsonPath("$[0].percentage").value(75.0))
-            .andExpect(jsonPath("$[1].receiptCount").value(1))
+            .andExpect(jsonPath("$.truncated").value(false))
+            .andExpect(jsonPath("$.expenses[0].merchant").value("Maxi"))
+            .andExpect(jsonPath("$.expenses[0].categoryLabel").value("Groceries"))
+            .andExpect(jsonPath("$.expenses[0].amount").value(-149.40))
+            .andExpect(jsonPath("$.expenses[0].status").value("NEEDS_REVIEW"))
+            .andExpect(jsonPath("$.expenses[0].hasPhoto").value(true))
     }
 
     @Test
     fun `invalid month is a bad request`() {
-        every { expenses.totalsByGroup(ExpenseGrouping.MERCHANT, "11-2026", null) } throws
-            IllegalArgumentException("month must be YYYY-MM")
+        every { expenses.monthlyExpenses("11-2026", null) } throws IllegalArgumentException("month must be YYYY-MM")
 
         mvc
-            .perform(get("/expenses/merchant").param("month", "11-2026").asUser("user-a"))
+            .perform(get("/expenses").param("month", "11-2026").asUser("user-a"))
             .andExpect(status().isBadRequest)
     }
 
     @Test
-    fun `merchant names with spaces, non-ascii letters and slashes are passed as a query parameter`() {
-        val merchant = "VOJIN CUCIC PR KORČAGIN KAFANE R/S BEOGRAD"
-        every { expenses.receiptsInGroup(ExpenseGrouping.MERCHANT, merchant, "2026-10", null) } returns
-            ReceiptsByGroupResponse(merchant, merchant, BigDecimal.ZERO, emptyList())
-
+    fun `old grouped endpoints are gone`() {
         mvc
-            .perform(get("/expenses/merchant/receipts").param("month", "2026-10").param("name", merchant).asUser("user-a"))
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.group").value(merchant))
-            .andExpect(jsonPath("$.label").value(merchant))
+            .perform(get("/expenses/category").param("month", "2026-11").asUser("user-a"))
+            .andExpect(status().isNotFound)
     }
 }

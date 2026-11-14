@@ -1,69 +1,61 @@
 package com.urosvesic.montra.api.expense.repository
 
-import com.urosvesic.montra.api.expense.model.ExpenseGroupTotal
-import com.urosvesic.montra.api.expense.model.ExpenseGrouping
+import com.urosvesic.montra.api.category.model.ReceiptCategory
 import com.urosvesic.montra.api.expense.model.Period
-import com.urosvesic.montra.api.receipt.repository.ReceiptRepository
-import com.urosvesic.montra.api.receipt.repository.model.ReceiptWithPhoto
+import com.urosvesic.montra.api.expense.repository.model.ExpenseRow
+import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import java.time.OffsetDateTime
+import java.util.UUID
 
 /**
  * A receipt belongs to the period of its purchase time (pos_time), or of its upload time when
  * the purchase time is unknown. Refunds count negative.
+ * The period filter matches the expression index receipts_user_purchase_time_idx (migration V7).
  */
 @Repository
 class ExpenseRepository(
     private val jdbc: JdbcClient,
-    private val receipts: ReceiptRepository,
 ) {
-    fun totalsByGroup(
+    /** The user's receipts in the period, newest first, at most [limit] rows. */
+    fun findInPeriod(
         userId: String,
-        grouping: ExpenseGrouping,
         period: Period,
-    ): List<ExpenseGroupTotal> =
+        limit: Int,
+    ): List<ExpenseRow> =
         jdbc
             .sql(
                 """
-                select ${grouping.sqlKey} as grp,
-                       sum($SIGNED_AMOUNT) as total,
-                       count(*) as receipts
+                select r.id,
+                       coalesce(r.pos_time, r.created_at) as purchased_at,
+                       r.business_name,
+                       r.category,
+                       r.status,
+                       case when r.transaction_type = 'REFUND' then -r.total_amount else r.total_amount end as amount,
+                       exists(select 1 from montra.receipt_attachments a
+                              where a.receipt_id = r.id and a.status <> 'PENDING') as has_photo
                 from montra.receipts r
-                where $USER_AND_PERIOD
-                group by grp
-                order by total desc
+                where r.user_id = :userId
+                  and coalesce(r.pos_time, r.created_at) >= :from
+                  and coalesce(r.pos_time, r.created_at) < :to
+                order by coalesce(r.pos_time, r.created_at) desc
+                limit :limit
                 """.trimIndent(),
             ).param("userId", userId)
             .param("from", period.from)
             .param("to", period.to)
-            .query { rs, _ -> ExpenseGroupTotal(rs.getString("grp"), rs.getBigDecimal("total"), rs.getInt("receipts")) }
-            .list()
-
-    /** The group's receipts in the period, newest first. */
-    fun findReceipts(
-        userId: String,
-        grouping: ExpenseGrouping,
-        group: String,
-        period: Period,
-    ): List<ReceiptWithPhoto> =
-        jdbc
-            .sql(
-                """
-                select ${ReceiptRepository.COLUMNS}
-                from montra.receipts r
-                where $USER_AND_PERIOD and ${grouping.sqlKey} = :group
-                order by $PURCHASE_TIME desc
-                """.trimIndent(),
-            ).param("userId", userId)
-            .param("from", period.from)
-            .param("to", period.to)
-            .param("group", group)
-            .query { rs, _ -> receipts.mapRow(rs) }
-            .list()
-
-    private companion object {
-        const val PURCHASE_TIME = "coalesce(r.pos_time, r.created_at)"
-        const val USER_AND_PERIOD = "r.user_id = :userId and $PURCHASE_TIME >= :from and $PURCHASE_TIME < :to"
-        const val SIGNED_AMOUNT = "case when r.transaction_type = 'REFUND' then -r.total_amount else r.total_amount end"
-    }
+            .param("limit", limit)
+            .query { rs, _ ->
+                ExpenseRow(
+                    id = rs.getObject("id", UUID::class.java),
+                    purchasedAt = rs.getObject("purchased_at", OffsetDateTime::class.java),
+                    merchant = rs.getString("business_name"),
+                    // lenient: an unknown/retired category reads as uncategorized
+                    category = rs.getString("category")?.let { name -> ReceiptCategory.entries.firstOrNull { it.name == name } },
+                    amount = rs.getBigDecimal("amount"),
+                    status = ReceiptStatus.valueOf(rs.getString("status")),
+                    hasPhoto = rs.getBoolean("has_photo"),
+                )
+            }.list()
 }

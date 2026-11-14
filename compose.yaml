@@ -1,0 +1,23 @@
+# Local Postgres for development: `docker compose up -d`
+# The schema comes from the receipt-processor Flyway migrations, applied once on first start
+# (docker-entrypoint-initdb.d). To re-apply after a new migration: `docker compose down -v`.
+services:
+  postgres:
+    image: postgres:16
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - montra-pgdata:/var/lib/postgresql/data
+      - ../montra-receipt-processor/db/migration:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  montra-pgdata:

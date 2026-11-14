@@ -9,7 +9,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 
 /**
  * Local development only (`local` profile, no API Gateway in front): the user comes from the
- * X-User-Id header, e.g. `curl -H 'X-User-Id: <cognito sub>' localhost:8080/expenses/...`.
+ * X-User-Id header, e.g. `curl -H 'X-User-Id: <cognito sub>' localhost:8080/expenses?month=2026-11`.
  * Never registered on Lambda.
  */
 class LocalUserHeaderFilter : OncePerRequestFilter() {

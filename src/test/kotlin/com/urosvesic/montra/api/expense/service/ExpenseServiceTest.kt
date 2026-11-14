@@ -1,9 +1,7 @@
 package com.urosvesic.montra.api.expense.service
 
-import com.urosvesic.montra.api.expense.model.ExpenseGrouping
 import com.urosvesic.montra.api.expense.model.Period
 import com.urosvesic.montra.api.expense.repository.ExpenseRepository
-import com.urosvesic.montra.api.receipt.service.ReceiptService
 import com.urosvesic.montra.api.signInAs
 import com.urosvesic.montra.api.signOut
 import io.mockk.every
@@ -20,12 +18,12 @@ class ExpenseServiceTest {
     private val period = slot<Period>()
     private val repository =
         mockk<ExpenseRepository> {
-            every { totalsByGroup(any(), any(), capture(period)) } returns emptyList()
+            every { findInPeriod(any(), capture(period), any()) } returns emptyList()
         }
-    private val service = ExpenseService(repository, mockk<ReceiptService>())
+    private val service = ExpenseService(repository)
 
     private fun periodFor(tz: String?): Period {
-        service.totalsByGroup(ExpenseGrouping.CATEGORY, "2026-11", tz)
+        service.monthlyExpenses("2026-11", tz)
         return period.captured
     }
 
