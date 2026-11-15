@@ -1,5 +1,6 @@
-package com.urosvesic.montra.api.security
+package com.urosvesic.montra.api.local
 
+import com.urosvesic.montra.api.security.CurrentUser
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -10,7 +11,6 @@ import org.springframework.web.filter.OncePerRequestFilter
 /**
  * Local development only (`local` profile, no API Gateway in front): the user comes from the
  * X-User-Id header, e.g. `curl -H 'X-User-Id: <cognito sub>' localhost:8080/expenses?month=2026-11`.
- * Never registered on Lambda.
  */
 class LocalUserHeaderFilter : OncePerRequestFilter() {
     override fun doFilterInternal(

@@ -12,6 +12,3 @@ spring:
     exclude: org.springframework.cloud.function.serverless.web.ServerlessAutoConfiguration
 server:
   port: 8080
-montra:
-  security:
-    local-user-header: true

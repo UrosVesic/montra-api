@@ -23,6 +23,9 @@
         <spring-cloud-aws.version>4.2.1</spring-cloud-aws.version>
         <aws-serverless-java-container.version>3.0.5</aws-serverless-java-container.version>
         <typesafe.version>0.4.0</typesafe.version>
+        <!-- `./mvnw spring-boot:test-run`: local entry point in src/test (Tomcat, X-User-Id header) -->
+        <spring-boot.run.main-class>com.urosvesic.montra.api.local.LocalApiApplicationKt</spring-boot.run.main-class>
+        <spring-boot.run.profiles>local</spring-boot.run.profiles>
     </properties>
 
     <dependencyManagement>
@@ -142,6 +145,12 @@
             <artifactId>kotlinx-coroutines-core</artifactId>
         </dependency>
 
+        <!-- local run only (test-run); Lambda uses the serverless container instead of Tomcat -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-tomcat</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
@@ -159,42 +168,6 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
-
-    <profiles>
-        <!-- Local run with Tomcat (JVM: `./mvnw -Plocal spring-boot:run`,
-             macOS native: `./mvnw -Plocal,native native:compile`). Lambda builds never use it. -->
-        <profile>
-            <id>local</id>
-            <properties>
-                <spring-boot.run.profiles>local</spring-boot.run.profiles>
-            </properties>
-            <dependencies>
-                <dependency>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-tomcat</artifactId>
-                </dependency>
-            </dependencies>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.springframework.boot</groupId>
-                        <artifactId>spring-boot-maven-plugin</artifactId>
-                        <executions>
-                            <!-- profiles are fixed at AOT time: bake `local` into the native binary -->
-                            <execution>
-                                <id>process-aot</id>
-                                <configuration>
-                                    <profiles>
-                                        <profile>local</profile>
-                                    </profiles>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-    </profiles>
 
     <build>
         <sourceDirectory>${project.basedir}/src/main/kotlin</sourceDirectory>
