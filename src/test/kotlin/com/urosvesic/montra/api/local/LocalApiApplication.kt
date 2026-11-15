@@ -10,7 +10,5 @@ import org.springframework.boot.runApplication
  * The `local` profile switches on the other classes in this package and application-local.yml.
  */
 fun main(args: Array<String>) {
-    // src/test/resources/application.yml (used by the tests) hides the real one on this classpath
-//    System.setProperty("spring.config.import", "optional:file:./src/main/resources/application.yml")
     runApplication<ApiApplication>(*args) { setAdditionalProfiles("local") }
 }

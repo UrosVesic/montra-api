@@ -1,7 +1,0 @@
-# Tests never touch AWS or the database (no Parameter Store import, slice/unit tests only).
-spring:
-  main:
-    banner-mode: off
-montra:
-  attachments:
-    bucket: test-bucket

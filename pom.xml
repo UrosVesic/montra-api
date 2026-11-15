@@ -23,9 +23,6 @@
         <spring-cloud-aws.version>4.2.1</spring-cloud-aws.version>
         <aws-serverless-java-container.version>3.0.5</aws-serverless-java-container.version>
         <typesafe.version>0.4.0</typesafe.version>
-        <!-- `./mvnw spring-boot:test-run`: local entry point in src/test (Tomcat, X-User-Id header) -->
-        <spring-boot.run.main-class>com.urosvesic.montra.api.local.LocalApiApplicationKt</spring-boot.run.main-class>
-        <spring-boot.run.profiles>local</spring-boot.run.profiles>
     </properties>
 
     <dependencyManagement>
@@ -173,6 +170,17 @@
         <sourceDirectory>${project.basedir}/src/main/kotlin</sourceDirectory>
         <testSourceDirectory>${project.basedir}/src/test/kotlin</testSourceDirectory>
         <plugins>
+            <!-- tests never touch AWS or the database: no Parameter Store import -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <montra.config-import>optional:file:./no-such-config.yml</montra.config-import>
+                        <montra.attachments.bucket>test-bucket</montra.attachments.bucket>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.jetbrains.kotlin</groupId>
                 <artifactId>kotlin-maven-plugin</artifactId>
@@ -199,6 +207,14 @@
                     <!-- AOT runs the app's bootstrap at build time: no Parameter Store there.
                          Dummy secrets keep property-conditional beans (TypeSafeClient) in the image;
                          the real values are imported from Parameter Store at runtime. -->
+                    <!-- `./mvnw spring-boot:test-run` only (command-line goals use the default-cli
+                         execution): local entry point in src/test. Prod/AOT builds keep ApiApplication. -->
+                    <execution>
+                        <id>default-cli</id>
+                        <configuration>
+                            <mainClass>com.urosvesic.montra.api.local.LocalApiApplicationKt</mainClass>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>process-aot</id>
                         <configuration>

@@ -41,10 +41,11 @@ Inserts 20 receipts over the last ~50 days. They cover most categories, a refund
 ### 2. Start the app
 
 ```bash
-./mvnw -Plocal spring-boot:run
+./mvnw spring-boot:test-run
 ```
 
-- `-Plocal` adds Tomcat and activates the `local` Spring profile (`application-local.yml`). Without it the app expects the Lambda runtime.
+- The local setup lives in `src/test` (`com.urosvesic.montra.api.local`: `LocalApiApplication`, `LocalSecurityConfig`, `LocalCorsConfig`, `LocalUserHeaderFilter`, plus `application-local.yml`), so none of it ships to Lambda. `test-run` puts Tomcat on the classpath and starts `LocalApiApplication`.
+- In IntelliJ you can run `LocalApiApplication.kt` directly (working directory = project root).
 - The app listens on <http://localhost:8080>.
 
 ### 3. Call it
@@ -75,7 +76,7 @@ To run without Parameter Store (categorization and attachments won't work, but t
 
 ```bash
 MONTRA_CONFIG_IMPORT="optional:aws-parameterstore:/montra/api/" \
-  ./mvnw -Plocal spring-boot:run -Dspring-boot.run.jvmArguments="-Dtypesafe-api-key=dummy"
+  ./mvnw spring-boot:test-run -Dspring-boot.run.jvmArguments="-Dtypesafe-api-key=dummy"
 ```
 
 This offline variant has not been verified. If it fails, use the normal run with AWS credentials.
