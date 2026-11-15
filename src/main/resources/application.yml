@@ -15,8 +15,8 @@ spring:
     import: "${montra.config-import:aws-parameterstore:/montra/api/}"
   datasource:
     # Supabase transaction pooler: prepared statements aren't supported -> prepareThreshold=0
-    url: jdbc:postgresql://${DB_HOST:aws-0-eu-west-1.pooler.supabase.com}:${DB_PORT:6543}/${DB_NAME:postgres}?sslmode=require&prepareThreshold=0
-    username: ${DB_USER:postgres.tzphjrfypqwwbaktfdho}
+    url: jdbc:postgresql://${DB_HOST:aws-0-eu-central-1.pooler.supabase.com}:${DB_PORT:6543}/${DB_NAME:postgres}?sslmode=require&prepareThreshold=0
+    username: ${DB_USER:postgres.tezpbnupyuelhyhavrxl}
     password: ${db-password}
     hikari:
       # one Lambda instance handles one request at a time
