@@ -21,6 +21,8 @@ import java.util.UUID
  */
 data class UpdateReceiptRequest(
     @field:DecimalMin("0") val totalAmount: BigDecimal,
+    /** ISO 4217; null keeps the current currency; validated in ReceiptService */
+    val currency: String? = null,
     val purchasedAt: OffsetDateTime,
     val transactionType: TransactionType,
     @field:Valid @field:Size(max = 20) val payments: List<UpdatePayment>,

@@ -336,6 +336,7 @@ class ReceiptServiceTest {
             payments = emptyList(),
             invoiceNumber = "INV-1",
             totalAmount = BigDecimal("100"),
+            currency = "RSD",
             sdcTime = null,
             journal = null,
             verificationUrl = url,

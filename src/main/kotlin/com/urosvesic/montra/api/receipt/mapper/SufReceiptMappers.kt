@@ -1,5 +1,6 @@
 package com.urosvesic.montra.api.receipt.mapper
 
+import com.urosvesic.montra.api.currency.model.Currency
 import com.urosvesic.montra.api.receipt.model.FiscalReceipt
 import com.urosvesic.montra.api.receipt.model.InvoiceType
 import com.urosvesic.montra.api.receipt.model.Payment
@@ -35,6 +36,8 @@ fun SufReceiptDTO.toFiscalReceipt(
                 payments = invoiceRequest.payments.map { it.toPayment() },
                 invoiceNumber = invoiceResult.invoiceNumber.trim(),
                 totalAmount = invoiceResult.totalAmount,
+                // Serbian fiscal receipts are always in dinars
+                currency = Currency.RSD,
                 sdcTime = invoiceResult.sdcTime.atOffset(ZoneOffset.UTC),
             ),
         items = items.map { it.toReceiptItem() },

@@ -39,6 +39,7 @@ class ReceiptRowMapper(
                 payments = readPayments(getString("payments")),
                 invoiceNumber = getString("invoice_number"),
                 totalAmount = getBigDecimal("total_amount"),
+                currency = getString("currency"),
                 sdcTime = getObject("sdc_time", OffsetDateTime::class.java),
                 journal = getString("journal"),
                 verificationUrl = getString("verification_url"),

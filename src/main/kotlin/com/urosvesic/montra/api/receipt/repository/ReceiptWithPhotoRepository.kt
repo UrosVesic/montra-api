@@ -49,7 +49,7 @@ class ReceiptWithPhotoRepository(
         const val COLUMNS = """
             r.id, r.user_id, r.source, r.status, r.category, r.tax_id, r.business_name, r.location_name,
             r.address, r.city, r.pos_time, r.invoice_type, r.transaction_type, r.payments::text as payments,
-            r.invoice_number, r.total_amount, r.sdc_time, r.journal, r.verification_url, r.created_at,
+            r.invoice_number, r.total_amount, r.currency, r.sdc_time, r.journal, r.verification_url, r.created_at,
             $HAS_PHOTO
         """
     }

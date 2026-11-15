@@ -2,6 +2,7 @@ package com.urosvesic.montra.api.receipt.service
 
 import com.urosvesic.montra.api.category.model.ReceiptCategory
 import com.urosvesic.montra.api.category.service.ReceiptCategorizationService
+import com.urosvesic.montra.api.currency.model.Currency
 import com.urosvesic.montra.api.receipt.controller.model.ImportReceiptRequest
 import com.urosvesic.montra.api.receipt.dto.CreateReceiptResponse
 import com.urosvesic.montra.api.receipt.dto.ExistingReceiptItem
@@ -116,6 +117,7 @@ class ReceiptService(
         val editedItems = request.items.filterIsInstance<ExistingReceiptItem>()
         val editedItemIds = editedItems.map { it.id }.toSet()
         require(editedItemIds.size == editedItems.size) { "Duplicate item id" }
+        request.currency?.let { require(Currency.isSupported(it)) { "Unsupported currency: $it" } }
         val payments = request.payments.map { it.toPayment() }
         val status = validation.validate(request.totalAmount, request.items.map { it.toReceiptItem() }, payments)
 

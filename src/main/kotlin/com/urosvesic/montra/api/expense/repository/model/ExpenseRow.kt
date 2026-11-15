@@ -13,6 +13,8 @@ data class ExpenseRow(
     val merchant: String?,
     val category: ReceiptCategory?,
     val amount: BigDecimal,
+    /** ISO 4217 code of [amount] */
+    val currency: String,
     val status: ReceiptStatus,
     val hasPhoto: Boolean,
 )

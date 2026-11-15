@@ -42,6 +42,7 @@ fun ReceiptRow.toResponse(
         payments = payments.map { it.toResponse() },
         invoiceNumber = invoiceNumber,
         totalAmount = totalAmount,
+        currency = currency,
         verificationUrl = verificationUrl,
         hasPhoto = hasPhoto,
         items = items.map { it.toResponse() },
@@ -113,6 +114,7 @@ fun FiscalReceipt.toReceiptRow(
         payments = header.payments,
         invoiceNumber = header.invoiceNumber,
         totalAmount = header.totalAmount,
+        currency = header.currency,
         sdcTime = header.sdcTime,
         journal = journal,
         verificationUrl = verificationUrl,
@@ -152,6 +154,7 @@ fun ReceiptRow.withUpdate(
         transactionType = request.transactionType,
         payments = request.payments.map { it.toPayment() },
         totalAmount = request.totalAmount,
+        currency = request.currency ?: currency,
     )
 
 fun UpdatePayment.toPayment(): Payment = Payment(type, amount)

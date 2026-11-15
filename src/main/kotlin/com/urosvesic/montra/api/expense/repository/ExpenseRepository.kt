@@ -33,6 +33,7 @@ class ExpenseRepository(
                        r.category,
                        r.status,
                        case when r.transaction_type = 'REFUND' then -r.total_amount else r.total_amount end as amount,
+                       r.currency,
                        exists(select 1 from montra.receipt_attachments a
                               where a.receipt_id = r.id and a.status <> 'PENDING') as has_photo
                 from montra.receipts r
@@ -54,6 +55,7 @@ class ExpenseRepository(
                     // lenient: an unknown/retired category reads as uncategorized
                     category = rs.getString("category")?.let { name -> ReceiptCategory.entries.firstOrNull { it.name == name } },
                     amount = rs.getBigDecimal("amount"),
+                    currency = rs.getString("currency"),
                     status = ReceiptStatus.valueOf(rs.getString("status")),
                     hasPhoto = rs.getBoolean("has_photo"),
                 )

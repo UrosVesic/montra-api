@@ -157,6 +157,7 @@ class ReceiptControllerTest {
             payments = emptyList(),
             invoiceNumber = "INV-2",
             totalAmount = BigDecimal("700"),
+            currency = "RSD",
             verificationUrl = null,
             hasPhoto = false,
             items = emptyList(),

@@ -41,6 +41,7 @@ class ExpenseControllerTest {
     fun `month's expenses for the current user`() {
         every { expenses.monthlyExpenses("2026-11", "Europe/Berlin") } returns
             MonthlyExpensesResponse(
+                "RSD",
                 listOf(
                     ExpenseResponse(
                         UUID.fromString("00000000-0000-0000-0000-000000000001"),
@@ -49,6 +50,10 @@ class ExpenseControllerTest {
                         "GROCERIES",
                         "Groceries",
                         BigDecimal("-149.40"),
+                        "RSD",
+                        BigDecimal("-149.40"),
+                        "RSD",
+                        true,
                         "NEEDS_REVIEW",
                         true,
                     ),
@@ -63,6 +68,7 @@ class ExpenseControllerTest {
             .andExpect(jsonPath("$.expenses[0].merchant").value("Maxi"))
             .andExpect(jsonPath("$.expenses[0].categoryLabel").value("Groceries"))
             .andExpect(jsonPath("$.expenses[0].amount").value(-149.40))
+            .andExpect(jsonPath("$.expenses[0].currency").value("RSD"))
             .andExpect(jsonPath("$.expenses[0].status").value("NEEDS_REVIEW"))
             .andExpect(jsonPath("$.expenses[0].hasPhoto").value(true))
     }

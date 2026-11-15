@@ -19,6 +19,8 @@ data class ReceiptResponse(
     val payments: List<PaymentResponse>,
     val invoiceNumber: String?,
     val totalAmount: BigDecimal,
+    /** ISO 4217 code of all amounts on the receipt (original, not converted) */
+    val currency: String,
     val verificationUrl: String?,
     /** an attached photo or the scanned original exists */
     val hasPhoto: Boolean,

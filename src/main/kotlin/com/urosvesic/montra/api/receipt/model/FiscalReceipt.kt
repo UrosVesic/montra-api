@@ -1,5 +1,6 @@
 package com.urosvesic.montra.api.receipt.model
 
+import com.urosvesic.montra.api.currency.model.Currency
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 
@@ -28,6 +29,7 @@ data class ReceiptHeader(
     val payments: List<Payment> = emptyList(),
     val invoiceNumber: String,
     val totalAmount: BigDecimal,
+    val currency: String = Currency.DEFAULT,
     val sdcTime: OffsetDateTime?,
 )
 

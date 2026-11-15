@@ -1,7 +1,9 @@
 package com.urosvesic.montra.api.expense.service
 
+import com.urosvesic.montra.api.currency.service.FxRateService
 import com.urosvesic.montra.api.expense.model.Period
 import com.urosvesic.montra.api.expense.repository.ExpenseRepository
+import com.urosvesic.montra.api.profile.service.UserProfileService
 import com.urosvesic.montra.api.signInAs
 import com.urosvesic.montra.api.signOut
 import io.mockk.every
@@ -20,7 +22,9 @@ class ExpenseServiceTest {
         mockk<ExpenseRepository> {
             every { findInPeriod(any(), capture(period), any()) } returns emptyList()
         }
-    private val service = ExpenseService(repository)
+    private val profiles = mockk<UserProfileService> { every { currency() } returns "RSD" }
+    private val fxRates = mockk<FxRateService> { every { rsdPerUnit(any()) } returns emptyMap() }
+    private val service = ExpenseService(repository, profiles, fxRates)
 
     private fun periodFor(tz: String?): Period {
         service.monthlyExpenses("2026-11", tz)

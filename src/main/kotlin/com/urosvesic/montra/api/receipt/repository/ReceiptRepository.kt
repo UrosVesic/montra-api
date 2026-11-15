@@ -28,11 +28,11 @@ class ReceiptRepository(
                 insert into montra.receipts (
                     user_id, source, status, tax_id, business_name, location_name, address, city,
                     pos_time, invoice_type, transaction_type, payments, invoice_number, total_amount,
-                    sdc_time, journal, verification_url, category)
+                    sdc_time, journal, verification_url, category, currency)
                 values (
                     :userId, :source, :status, :taxId, :businessName, :locationName, :address, :city,
                     :posTime, :invoiceType, :transactionType, cast(:payments as jsonb), :invoiceNumber,
-                    :totalAmount, :sdcTime, :journal, :verificationUrl, :category)
+                    :totalAmount, :sdcTime, :journal, :verificationUrl, :category, :currency)
                 on conflict (user_id, invoice_number)
                 do update set invoice_number = excluded.invoice_number
                 returning *, (xmax = 0) as created
@@ -55,6 +55,7 @@ class ReceiptRepository(
             .param("journal", row.journal)
             .param("verificationUrl", row.verificationUrl)
             .param("category", row.category?.name)
+            .param("currency", row.currency)
             .query { rs, _ -> ReceiptUpsertResult(rowMapper.map(rs), rs.getBoolean("created")) }
             .single()
 
@@ -102,7 +103,7 @@ class ReceiptRepository(
                     status = :status, category = :category, business_name = :businessName,
                     location_name = :locationName, address = :address, city = :city, pos_time = :posTime,
                     transaction_type = :transactionType, payments = cast(:payments as jsonb),
-                    total_amount = :totalAmount
+                    total_amount = :totalAmount, currency = :currency
                 where id = :id
                 returning *
                 """.trimIndent(),
@@ -117,6 +118,7 @@ class ReceiptRepository(
             .param("transactionType", row.transactionType.name)
             .param("payments", rowMapper.writePayments(row.payments))
             .param("totalAmount", row.totalAmount)
+            .param("currency", row.currency)
             .query { rs, _ -> rowMapper.map(rs) }
             .single()
 }

@@ -32,6 +32,8 @@ data class ReceiptRow(
     val payments: List<Payment>,
     val invoiceNumber: String,
     val totalAmount: BigDecimal,
+    /** ISO 4217 code of all amounts on the receipt */
+    val currency: String,
     val sdcTime: OffsetDateTime?,
     val journal: String?,
     val verificationUrl: String?,
