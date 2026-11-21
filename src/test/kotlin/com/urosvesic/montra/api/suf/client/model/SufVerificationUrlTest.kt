@@ -7,7 +7,9 @@ import org.junit.jupiter.params.provider.ValueSource
 
 class SufVerificationUrlTest {
     @ParameterizedTest
-    @ValueSource(strings = ["https://suf.purs.gov.rs/v/?vl=abc%2B%3D", "  https://suf.purs.gov.rs/v/?vl=abc  "])
+    @ValueSource(
+        strings = ["https://suf.purs.gov.rs/v/?vl=abc%2B%3D", "  https://suf.purs.gov.rs/v/?vl=abc  ", "https://suf.purs.gov.rs:443/v/?vl=abc"],
+    )
     fun `accepts suf verification links`(url: String) {
         assertEquals("suf.purs.gov.rs", SufVerificationUrl.of(url).uri.host)
     }
