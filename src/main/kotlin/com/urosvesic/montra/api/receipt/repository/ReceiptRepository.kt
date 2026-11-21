@@ -28,11 +28,11 @@ class ReceiptRepository(
                 insert into montra.receipts (
                     user_id, source, status, tax_id, business_name, location_name, address, city,
                     pos_time, invoice_type, transaction_type, payments, invoice_number, total_amount,
-                    sdc_time, journal, verification_url, category, currency)
+                    sdc_time, journal, verification_url, category, currency, purchase_local)
                 values (
                     :userId, :source, :status, :taxId, :businessName, :locationName, :address, :city,
                     :posTime, :invoiceType, :transactionType, cast(:payments as jsonb), :invoiceNumber,
-                    :totalAmount, :sdcTime, :journal, :verificationUrl, :category, :currency)
+                    :totalAmount, :sdcTime, :journal, :verificationUrl, :category, :currency, :purchaseLocal)
                 on conflict (user_id, invoice_number)
                 do update set invoice_number = excluded.invoice_number
                 returning *, (xmax = 0) as created
@@ -56,6 +56,7 @@ class ReceiptRepository(
             .param("verificationUrl", row.verificationUrl)
             .param("category", row.category?.name)
             .param("currency", row.currency)
+            .param("purchaseLocal", row.purchaseLocal)
             .query { rs, _ -> ReceiptUpsertResult(rowMapper.map(rs), rs.getBoolean("created")) }
             .single()
 
@@ -102,6 +103,7 @@ class ReceiptRepository(
                 update montra.receipts set
                     status = :status, category = :category, business_name = :businessName,
                     location_name = :locationName, address = :address, city = :city, pos_time = :posTime,
+                    purchase_local = :purchaseLocal,
                     transaction_type = :transactionType, payments = cast(:payments as jsonb),
                     total_amount = :totalAmount, currency = :currency
                 where id = :id
@@ -115,6 +117,7 @@ class ReceiptRepository(
             .param("address", row.address)
             .param("city", row.city)
             .param("posTime", row.posTime)
+            .param("purchaseLocal", row.purchaseLocal)
             .param("transactionType", row.transactionType.name)
             .param("payments", rowMapper.writePayments(row.payments))
             .param("totalAmount", row.totalAmount)

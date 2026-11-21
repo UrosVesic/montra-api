@@ -5,29 +5,25 @@ import com.urosvesic.montra.api.currency.service.CurrencyConverter
 import com.urosvesic.montra.api.expense.dto.ExpenseResponse
 import com.urosvesic.montra.api.expense.dto.MonthlyExpensesResponse
 import com.urosvesic.montra.api.expense.repository.model.ExpenseRow
-import java.time.ZoneId
 
 /** [this] may hold one row past [limit]; that extra row only signals truncation. */
 fun List<ExpenseRow>.toMonthlyResponse(
     limit: Int,
     converter: CurrencyConverter,
-    zone: ZoneId,
     displayCurrency: String? = converter.target,
 ): MonthlyExpensesResponse =
     MonthlyExpensesResponse(
         currency = displayCurrency,
-        expenses = take(limit).map { it.toResponse(converter, zone) },
+        expenses = take(limit).map { it.toResponse(converter) },
         truncated = size > limit,
     )
 
-fun ExpenseRow.toResponse(
-    converter: CurrencyConverter,
-    zone: ZoneId,
-): ExpenseResponse {
-    val converted = converter.convert(amount, currency, rateKey(zone).date)
+fun ExpenseRow.toResponse(converter: CurrencyConverter): ExpenseResponse {
+    val converted = converter.convert(amount, currency, rateKey().date)
     return ExpenseResponse(
         id = id,
         purchasedAt = purchasedAt,
+        purchasedLocal = purchasedLocal,
         merchant = merchant,
         category = category?.name,
         categoryLabel = category?.label,
@@ -41,5 +37,5 @@ fun ExpenseRow.toResponse(
     )
 }
 
-/** The rate of the receipt's currency on its purchase date in the user's zone. */
-fun ExpenseRow.rateKey(zone: ZoneId): RateKey = RateKey(currency, purchasedAt.atZoneSameInstant(zone).toLocalDate())
+/** The rate of the receipt's currency on its purchase date, as printed on the receipt. */
+fun ExpenseRow.rateKey(): RateKey = RateKey(currency, purchasedLocal.toLocalDate())

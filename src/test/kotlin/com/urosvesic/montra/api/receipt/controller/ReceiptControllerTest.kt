@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.math.BigDecimal
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -157,6 +158,7 @@ class ReceiptControllerTest {
             address = null,
             city = null,
             purchasedAt = OffsetDateTime.now(),
+            purchasedLocal = LocalDateTime.now(),
             transactionType = "SALE",
             payments = emptyList(),
             invoiceNumber = "INV-2",
@@ -169,6 +171,6 @@ class ReceiptControllerTest {
 
     private companion object {
         const val HEADER =
-            """"purchasedAt": "2026-10-01T10:00:00+02:00", "transactionType": "SALE", "payments": [{"type": "CARD", "amount": 700}]"""
+            """"purchasedLocal": "2026-10-01T10:00:00", "transactionType": "SALE", "payments": [{"type": "CARD", "amount": 700}]"""
     }
 }

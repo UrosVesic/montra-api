@@ -1,6 +1,7 @@
 package com.urosvesic.montra.api.expense.dto
 
 import java.math.BigDecimal
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -20,12 +21,15 @@ data class MonthlyExpensesResponse(
 
 data class ExpenseResponse(
     val id: UUID,
+    /** exact purchase instant (upload time when unknown) */
     val purchasedAt: OffsetDateTime,
+    /** date and time as printed on the receipt, no zone; show this one */
+    val purchasedLocal: LocalDateTime,
     val merchant: String?,
     /** null = uncategorized */
     val category: String?,
     val categoryLabel: String?,
-    /** in [currency], at the purchase-date NBS rate when converted; negative for refunds */
+    /** in [currency], at the purchase-date rate when converted; negative for refunds */
     val amount: BigDecimal,
     /** the currency [amount] is in: the profile currency, or [originalCurrency] when not [converted] */
     val currency: String,

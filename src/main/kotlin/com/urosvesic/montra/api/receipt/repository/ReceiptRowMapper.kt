@@ -11,6 +11,7 @@ import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import java.sql.ResultSet
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -34,6 +35,7 @@ class ReceiptRowMapper(
                 address = getString("address"),
                 city = getString("city"),
                 posTime = getObject("pos_time", OffsetDateTime::class.java),
+                purchaseLocal = getObject("purchase_local", LocalDateTime::class.java),
                 invoiceType = InvoiceType.valueOf(getString("invoice_type")),
                 transactionType = TransactionType.valueOf(getString("transaction_type")),
                 payments = readPayments(getString("payments")),

@@ -45,6 +45,7 @@ import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.Optional
 import java.util.UUID
@@ -263,13 +264,11 @@ class ReceiptServiceTest {
         every { repository.update(capture(written)) } answers { firstArg() }
         every { itemRepository.deleteItems(id, emptySet()) } just runs
         every { withPhotoRepository.hasPhoto(id) } returns false
-        val purchasedAt = OffsetDateTime.parse("2026-10-01T10:00:00+02:00")
-
         service.update(
             id,
             UpdateReceiptRequest(
                 totalAmount = BigDecimal("10"),
-                purchasedAt = purchasedAt,
+                purchasedLocal = LocalDateTime.parse("2026-10-01T10:00"),
                 transactionType = TransactionType.REFUND,
                 payments = listOf(UpdatePayment(PaymentType.CARD, BigDecimal("10"))),
                 category = ReceiptCategory.CLOTHING,
@@ -282,10 +281,35 @@ class ReceiptServiceTest {
             assertEquals(ReceiptCategory.CLOTHING, category)
             assertEquals("Shop", businessName)
             assertEquals(null, city)
-            assertEquals(purchasedAt, posTime)
+            assertEquals(LocalDateTime.parse("2026-10-01T10:00"), purchaseLocal)
             assertEquals(TransactionType.REFUND, transactionType)
             assertEquals(listOf(Payment(PaymentType.CARD, BigDecimal("10"))), payments)
         }
+    }
+
+    @Test
+    fun `editing the time moves the instant by the same amount`() {
+        val id = UUID.randomUUID()
+        val written = slot<ReceiptRow>()
+        // stored: bought 1 Dec 00:30 in Belgrade; pgjdbc reads the instant back in UTC
+        val stored =
+            storedRow(id).copy(
+                posTime = OffsetDateTime.parse("2026-11-30T23:30:00Z"),
+                purchaseLocal = LocalDateTime.parse("2026-12-01T00:30"),
+            )
+        every { repository.findForUpdate("u", id) } returns stored
+        every { itemRepository.findItemsByReceiptId(id) } returns emptyList()
+        every { repository.update(capture(written)) } answers { firstArg() }
+        every { itemRepository.deleteItems(id, emptySet()) } just runs
+        every { withPhotoRepository.hasPhoto(id) } returns false
+
+        service.update(
+            id,
+            updateRequest(BigDecimal("10"), emptyList()).copy(purchasedLocal = LocalDateTime.parse("2026-12-01T01:15")),
+        )
+
+        assertEquals(LocalDateTime.parse("2026-12-01T01:15"), written.captured.purchaseLocal)
+        assertTrue(OffsetDateTime.parse("2026-12-01T00:15:00Z").isEqual(written.captured.posTime))
     }
 
     @Test
@@ -312,7 +336,7 @@ class ReceiptServiceTest {
         items: List<ReceiptItemInput>,
     ) = UpdateReceiptRequest(
         totalAmount = totalAmount,
-        purchasedAt = OffsetDateTime.parse("2026-10-01T10:00:00+02:00"),
+        purchasedLocal = LocalDateTime.parse("2026-10-01T10:00"),
         transactionType = TransactionType.SALE,
         payments = emptyList(),
         items = items,
@@ -331,6 +355,7 @@ class ReceiptServiceTest {
             address = null,
             city = null,
             posTime = OffsetDateTime.now(),
+            purchaseLocal = LocalDateTime.now(),
             invoiceType = InvoiceType.NORMAL,
             transactionType = TransactionType.SALE,
             payments = emptyList(),

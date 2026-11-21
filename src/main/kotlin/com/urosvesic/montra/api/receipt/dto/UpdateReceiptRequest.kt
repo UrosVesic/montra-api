@@ -10,7 +10,7 @@ import jakarta.validation.constraints.DecimalMin
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import java.math.BigDecimal
-import java.time.OffsetDateTime
+import java.time.LocalDateTime
 import java.util.UUID
 
 /**
@@ -23,7 +23,8 @@ data class UpdateReceiptRequest(
     @field:DecimalMin("0") val totalAmount: BigDecimal,
     /** ISO 4217; null keeps the current currency; validated in ReceiptService */
     val currency: String? = null,
-    val purchasedAt: OffsetDateTime,
+    /** date and time as printed on the receipt, no zone, e.g. 2026-12-01T00:30:00 */
+    val purchasedLocal: LocalDateTime,
     val transactionType: TransactionType,
     @field:Valid @field:Size(max = 20) val payments: List<UpdatePayment>,
     val category: ReceiptCategory? = null,

@@ -21,6 +21,7 @@ import com.urosvesic.montra.api.receipt.repository.model.ReceiptRow
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import java.math.RoundingMode
+import java.time.Duration
 import java.util.UUID
 
 fun ReceiptRow.toResponse(
@@ -38,6 +39,7 @@ fun ReceiptRow.toResponse(
         address = address,
         city = city,
         purchasedAt = posTime ?: checkNotNull(createdAt),
+        purchasedLocal = purchaseLocal,
         transactionType = transactionType.name,
         payments = payments.map { it.toResponse() },
         invoiceNumber = invoiceNumber,
@@ -109,6 +111,7 @@ fun FiscalReceipt.toReceiptRow(
         address = header.address,
         city = header.city,
         posTime = header.posTime,
+        purchaseLocal = header.purchaseLocal,
         invoiceType = header.invoiceType,
         transactionType = header.transactionType,
         payments = header.payments,
@@ -150,7 +153,9 @@ fun ReceiptRow.withUpdate(
         locationName = request.location.trimToNull(),
         address = request.address.trimToNull(),
         city = request.city.trimToNull(),
-        posTime = request.purchasedAt,
+        // the instant moves by as much as the printed time, so it keeps the receipt's own zone
+        posTime = posTime?.plus(Duration.between(purchaseLocal, request.purchasedLocal)),
+        purchaseLocal = request.purchasedLocal,
         transactionType = request.transactionType,
         payments = request.payments.map { it.toPayment() },
         totalAmount = request.totalAmount,

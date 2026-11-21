@@ -126,7 +126,7 @@ class ReceiptService(
                 receiptRepository.findForUpdate(currentUserId(), receiptId)
                     ?: throw NotFoundException("Receipt not found.", "RECEIPT_NOT_FOUND")
             val storedItems = receiptItemRepository.findItemsByReceiptId(receiptId)
-            requireItemsBelongTo(receiptId, storedItems, editedItemIds)
+            requireItemsBelongTo(storedItems, editedItemIds)
             val updated = receiptRepository.update(stored.withUpdate(request, status))
             val items = syncItems(receiptId, storedItems, editedItemIds, editedItems, newItems)
             updated.toResponse(items, receiptWithPhotoRepository.hasPhoto(receiptId))
@@ -134,7 +134,6 @@ class ReceiptService(
     }
 
     private fun requireItemsBelongTo(
-        receiptId: UUID,
         storedItems: List<ReceiptItemRow>,
         requestedIds: Set<UUID>,
     ) {

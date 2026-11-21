@@ -2,6 +2,7 @@ package com.urosvesic.montra.api.receipt.model
 
 import com.urosvesic.montra.api.currency.model.Currency
 import java.math.BigDecimal
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 
 /**
@@ -23,7 +24,10 @@ data class ReceiptHeader(
     val locationName: String?,
     val address: String?,
     val city: String?,
+    /** exact purchase instant; null when unknown */
     val posTime: OffsetDateTime?,
+    /** wall-clock purchase time where it was bought; months and FX dates come from it */
+    val purchaseLocal: LocalDateTime,
     val invoiceType: InvoiceType = InvoiceType.NORMAL,
     val transactionType: TransactionType = TransactionType.SALE,
     val payments: List<Payment> = emptyList(),

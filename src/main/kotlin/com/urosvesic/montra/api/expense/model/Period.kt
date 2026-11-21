@@ -1,9 +1,9 @@
 package com.urosvesic.montra.api.expense.model
 
-import java.time.OffsetDateTime
+import java.time.LocalDateTime
 
-/** [from, to) */
+/** [from, to) in wall-clock purchase time, the same anywhere on the planet */
 data class Period(
-    val from: OffsetDateTime,
-    val to: OffsetDateTime,
+    val from: LocalDateTime,
+    val to: LocalDateTime,
 )

@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.RestController
 /**
  * Monthly spending as a slim receipt list; the frontend groups it (category, merchant) and opens
  * a receipt's details via GET /receipts/{id}.
- * `tz` (IANA zone id, e.g. America/New_York) decides where the month starts and ends; defaults to UTC.
+ * A receipt belongs to the month printed on it, wherever it is viewed from. `tz` is still accepted
+ * (older frontends send it) but ignored.
  */
 @RestController
 @RequestMapping("/expenses")
@@ -20,6 +21,5 @@ class ExpenseController(
     @GetMapping
     fun monthly(
         @RequestParam month: String,
-        @RequestParam(required = false) tz: String?,
-    ): MonthlyExpensesResponse = expenses.monthlyExpenses(month, tz)
+    ): MonthlyExpensesResponse = expenses.monthlyExpenses(month)
 }

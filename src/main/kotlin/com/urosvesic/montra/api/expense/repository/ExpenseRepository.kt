@@ -6,13 +6,14 @@ import com.urosvesic.montra.api.expense.repository.model.ExpenseRow
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
- * A receipt belongs to the period of its purchase time (pos_time), or of its upload time when
- * the purchase time is unknown. Refunds count negative.
- * The period filter matches the expression index receipts_user_purchase_time_idx (migration V7).
+ * A receipt belongs to the period of its wall-clock purchase time (purchase_local), so it keeps
+ * its month wherever it is viewed from. Refunds count negative.
+ * The period filter uses the index receipts_user_purchase_local_idx (migration V9).
  */
 @Repository
 class ExpenseRepository(
@@ -29,6 +30,7 @@ class ExpenseRepository(
                 """
                 select r.id,
                        coalesce(r.pos_time, r.created_at) as purchased_at,
+                       r.purchase_local,
                        r.business_name,
                        r.category,
                        r.status,
@@ -38,9 +40,9 @@ class ExpenseRepository(
                               where a.receipt_id = r.id and a.status <> 'PENDING') as has_photo
                 from montra.receipts r
                 where r.user_id = :userId
-                  and coalesce(r.pos_time, r.created_at) >= :from
-                  and coalesce(r.pos_time, r.created_at) < :to
-                order by coalesce(r.pos_time, r.created_at) desc
+                  and r.purchase_local >= :from
+                  and r.purchase_local < :to
+                order by r.purchase_local desc
                 limit :limit
                 """.trimIndent(),
             ).param("userId", userId)
@@ -51,6 +53,7 @@ class ExpenseRepository(
                 ExpenseRow(
                     id = rs.getObject("id", UUID::class.java),
                     purchasedAt = rs.getObject("purchased_at", OffsetDateTime::class.java),
+                    purchasedLocal = rs.getObject("purchase_local", LocalDateTime::class.java),
                     merchant = rs.getString("business_name"),
                     // lenient: an unknown/retired category reads as uncategorized
                     category = rs.getString("category")?.let { name -> ReceiptCategory.entries.firstOrNull { it.name == name } },

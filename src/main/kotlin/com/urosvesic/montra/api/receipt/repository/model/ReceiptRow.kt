@@ -7,6 +7,7 @@ import com.urosvesic.montra.api.receipt.model.ReceiptSource
 import com.urosvesic.montra.api.receipt.model.ReceiptStatus
 import com.urosvesic.montra.api.receipt.model.TransactionType
 import java.math.BigDecimal
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -26,6 +27,8 @@ data class ReceiptRow(
     val address: String?,
     val city: String?,
     val posTime: OffsetDateTime?,
+    /** wall-clock purchase time where it was bought (`purchase_local`) */
+    val purchaseLocal: LocalDateTime,
     val invoiceType: InvoiceType,
     val transactionType: TransactionType,
     /** Stored as jsonb: [{"type":"CARD","amount":149.40}] */

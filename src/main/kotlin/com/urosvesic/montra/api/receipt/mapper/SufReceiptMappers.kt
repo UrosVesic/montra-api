@@ -12,7 +12,11 @@ import com.urosvesic.montra.api.suf.client.SufException
 import com.urosvesic.montra.api.suf.client.model.SufItem
 import com.urosvesic.montra.api.suf.client.model.SufPayment
 import com.urosvesic.montra.api.suf.client.model.SufReceiptDTO
+import java.time.ZoneId
 import java.time.ZoneOffset
+
+/** SUF is the Serbian fiscal system, so its receipts are always Serbian local time. */
+private val SERBIA: ZoneId = ZoneId.of("Europe/Belgrade")
 
 /**
  * SUF verification response + /specifications items -> domain receipt.
@@ -32,6 +36,9 @@ fun SufReceiptDTO.toFiscalReceipt(
                 address = invoiceRequest.address?.trim(),
                 city = invoiceRequest.city?.trim(),
                 posTime = invoiceRequest.posTime,
+                purchaseLocal =
+                    invoiceRequest.posTime?.toLocalDateTime()
+                        ?: invoiceResult.sdcTime.atZone(SERBIA).toLocalDateTime(),
                 invoiceType = sufCode<InvoiceType>(invoiceRequest.invoiceType),
                 transactionType = sufCode<TransactionType>(invoiceRequest.transactionType),
                 payments = invoiceRequest.payments.map { it.toPayment() },
