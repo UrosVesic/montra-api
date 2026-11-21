@@ -42,7 +42,8 @@ class AttachmentService(
 
     /** Presigned URL of the receipt's newest file: an attached photo, else the original scan. */
     fun photo(receiptId: UUID): PhotoResponse {
-        val file = attachments.findLatest(currentUserId(), receiptId) ?: throw NotFoundException("No photo")
+        val file =
+            attachments.findLatest(currentUserId(), receiptId) ?: throw NotFoundException("This receipt has no photo.", "PHOTO_NOT_FOUND")
         return PhotoResponse(s3.presignGet(file.bucket, file.s3Key).toString(), file.contentType, expiry())
     }
 

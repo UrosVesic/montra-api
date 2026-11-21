@@ -6,6 +6,7 @@ import com.urosvesic.montra.api.expense.service.ExpenseService
 import com.urosvesic.montra.api.security.SecurityConfig
 import com.urosvesic.montra.api.security.asUser
 import com.urosvesic.montra.api.web.ApiExceptionHandler
+import com.urosvesic.montra.api.web.BadRequestException
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
@@ -75,11 +76,25 @@ class ExpenseControllerTest {
 
     @Test
     fun `invalid month is a bad request`() {
-        every { expenses.monthlyExpenses("11-2026", null) } throws IllegalArgumentException("month must be YYYY-MM")
+        every { expenses.monthlyExpenses("11-2026", null) } throws
+            BadRequestException("The month must be in YYYY-MM format.", "INVALID_MONTH")
 
         mvc
             .perform(get("/expenses").param("month", "11-2026").asUser("user-a"))
             .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("INVALID_MONTH"))
+            .andExpect(jsonPath("$.detail").value("The month must be in YYYY-MM format."))
+    }
+
+    @Test
+    fun `unexpected errors hide their message`() {
+        every { expenses.monthlyExpenses("2026-11", null) } throws IllegalStateException("db password wrong")
+
+        mvc
+            .perform(get("/expenses").param("month", "2026-11").asUser("user-a"))
+            .andExpect(status().isInternalServerError)
+            .andExpect(jsonPath("$.code").value("INTERNAL"))
+            .andExpect(jsonPath("$.detail").value("Something went wrong on our side. Please try again."))
     }
 
     @Test

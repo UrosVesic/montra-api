@@ -124,7 +124,7 @@ class ReceiptService(
         return transactions.execute {
             val stored =
                 receiptRepository.findForUpdate(currentUserId(), receiptId)
-                    ?: throw NotFoundException("Receipt not found")
+                    ?: throw NotFoundException("Receipt not found.", "RECEIPT_NOT_FOUND")
             val storedItems = receiptItemRepository.findItemsByReceiptId(receiptId)
             requireItemsBelongTo(receiptId, storedItems, editedItemIds)
             val updated = receiptRepository.update(stored.withUpdate(request, status))
@@ -140,7 +140,7 @@ class ReceiptService(
     ) {
         val storedIds = storedItems.mapNotNull { it.id }.toSet()
         requestedIds.firstOrNull { it !in storedIds }?.let {
-            throw NotFoundException("Receipt item $it not found for receipt with id $receiptId")
+            throw NotFoundException("One of the items no longer exists. Reload the receipt and try again.", "RECEIPT_ITEM_NOT_FOUND")
         }
     }
 
@@ -172,7 +172,7 @@ class ReceiptService(
             ?.let { receiptWithPhoto ->
                 val items = items(receiptId)
                 receiptWithPhoto.receipt.toResponse(items, receiptWithPhoto.hasPhoto)
-            } ?: throw NotFoundException("Receipt not found")
+            } ?: throw NotFoundException("Receipt not found.", "RECEIPT_NOT_FOUND")
 
     fun items(receiptId: UUID) =
         receiptItemRepository
@@ -181,7 +181,7 @@ class ReceiptService(
             .flatten()
 
     fun requireOwned(receiptId: UUID) {
-        if (!receiptRepository.existsForUser(currentUserId(), receiptId)) throw NotFoundException("Receipt not found")
+        if (!receiptRepository.existsForUser(currentUserId(), receiptId)) throw NotFoundException("Receipt not found.", "RECEIPT_NOT_FOUND")
     }
 
     private fun categorizeOrNull(receipt: FiscalReceipt): ReceiptCategory? =

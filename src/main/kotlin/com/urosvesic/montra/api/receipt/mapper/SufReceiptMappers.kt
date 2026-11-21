@@ -8,6 +8,7 @@ import com.urosvesic.montra.api.receipt.model.PaymentType
 import com.urosvesic.montra.api.receipt.model.ReceiptHeader
 import com.urosvesic.montra.api.receipt.model.ReceiptItem
 import com.urosvesic.montra.api.receipt.model.TransactionType
+import com.urosvesic.montra.api.suf.client.SufException
 import com.urosvesic.montra.api.suf.client.model.SufItem
 import com.urosvesic.montra.api.suf.client.model.SufPayment
 import com.urosvesic.montra.api.suf.client.model.SufReceiptDTO
@@ -31,8 +32,8 @@ fun SufReceiptDTO.toFiscalReceipt(
                 address = invoiceRequest.address?.trim(),
                 city = invoiceRequest.city?.trim(),
                 posTime = invoiceRequest.posTime,
-                invoiceType = sufCode<InvoiceType>(invoiceRequest.invoiceType, "invoiceType"),
-                transactionType = sufCode<TransactionType>(invoiceRequest.transactionType, "transactionType"),
+                invoiceType = sufCode<InvoiceType>(invoiceRequest.invoiceType),
+                transactionType = sufCode<TransactionType>(invoiceRequest.transactionType),
                 payments = invoiceRequest.payments.map { it.toPayment() },
                 invoiceNumber = invoiceResult.invoiceNumber.trim(),
                 totalAmount = invoiceResult.totalAmount,
@@ -61,7 +62,6 @@ fun SufItem.toReceiptItem(): ReceiptItem =
 fun SufPayment.toPayment(): Payment = Payment(PaymentType.entries.getOrNull(paymentType) ?: PaymentType.OTHER, amount)
 
 /** SUF codes are the enum ordinals (see the enums in FiscalReceipt.kt). */
-private inline fun <reified E : Enum<E>> sufCode(
-    code: Int,
-    field: String,
-): E = enumValues<E>().getOrNull(code) ?: throw IllegalArgumentException("Unknown SUF $field code: $code")
+private inline fun <reified E : Enum<E>> sufCode(code: Int): E =
+    enumValues<E>().getOrNull(code)
+        ?: throw SufException("The tax authority (SUF) returned data we could not read. Please try again later.", rejected = false)

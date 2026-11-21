@@ -121,6 +121,8 @@ class ReceiptControllerTest {
         mvc
             .perform(put("/receipts/${UUID.randomUUID()}").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
             .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("\$.code").value("VALIDATION_FAILED"))
+            .andExpect(jsonPath("\$.errors[0].field").value("items[0].quantity"))
     }
 
     @Test
@@ -130,6 +132,8 @@ class ReceiptControllerTest {
         mvc
             .perform(put("/receipts/${UUID.randomUUID()}").asUser("user-a").contentType(MediaType.APPLICATION_JSON).content(update))
             .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("\$.code").value("MALFORMED_REQUEST"))
+            .andExpect(jsonPath("\$.errors[0].field").value("category"))
     }
 
     @Test

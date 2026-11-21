@@ -11,6 +11,7 @@ import com.urosvesic.montra.api.expense.repository.ExpenseRepository
 import com.urosvesic.montra.api.expense.repository.model.ExpenseRow
 import com.urosvesic.montra.api.profile.service.UserProfileService
 import com.urosvesic.montra.api.security.currentUserId
+import com.urosvesic.montra.api.web.BadRequestException
 import org.springframework.stereotype.Service
 import java.time.YearMonth
 import java.time.ZoneId
@@ -56,7 +57,7 @@ class ExpenseService(
             try {
                 YearMonth.parse(month)
             } catch (_: DateTimeParseException) {
-                throw IllegalArgumentException("month must be YYYY-MM")
+                throw BadRequestException("The month must be in YYYY-MM format.", "INVALID_MONTH")
             }
         val from = yearMonth.atDay(1).atStartOfDay(zone).toOffsetDateTime()
         val to =
